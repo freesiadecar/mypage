@@ -10,7 +10,14 @@ let gameStatusFilter = "all";
 let articleQuery = "";
 let articleCategory = "all";
 let articleStatus = "all";
-let articleFavoritesOnly = false;
+let articleRoute = "";
+const ARTICLE_STATUSES = ["草稿", "完善中", "验证中", "已定稿"];
+const ARTICLE_CATEGORY_GROUPS = [
+  ["游戏开发", ["system", "tech"]],
+  ["世界设定", ["world", "character", "place", "faction", "item", "equipment", "story", "inspiration"]]
+];
+const ARTICLE_VIEWS = { overview: "项目概览", all: "全部条目", favorites: "我的收藏", timeline: "故事时间线" };
+const DEFAULT_GAME_PROJECT_ID = "untitled";
 let currentUser = null;
 let cloudReady = false;
 let loadingUserId = null;
@@ -19,7 +26,8 @@ let saveQueue = Promise.resolve();
 
 function emptyData() {
   return {
-    projects: [], tasks: [], games: [], articles: [], articleTrash: [], articleCategories: [
+    projects: [], tasks: [], games: [], gameProjects: [{ id: DEFAULT_GAME_PROJECT_ID, name: "untitled" }],
+    articles: [], articleTrash: [], articleCategories: [
       ["world", "世界观"], ["character", "角色档案"], ["place", "地点与地图"], ["faction", "组织与势力"],
       ["item", "物品"], ["equipment", "装备"], ["story", "剧情与任务"], ["system", "玩法设计"],
       ["tech", "技术开发"], ["inspiration", "灵感与参考"]
@@ -34,6 +42,7 @@ function normalizeArticle(article, deleted = false) {
   return {
     id: String(article.id || id()),
     title,
+    gameProjectId: String(article.gameProjectId || DEFAULT_GAME_PROJECT_ID),
     category: String(article.category ?? "inspiration"),
     status: String(article.status ?? "草稿"),
     summary: String(article.summary ?? ""),
@@ -103,10 +112,21 @@ function normalizeWorkspace(value) {
     notes: String(game.notes ?? "")
   })) : [];
   const defaults = emptyData();
+  const gameProjects = new Map();
+  for (const project of Array.isArray(value.gameProjects) ? value.gameProjects : []) {
+    if (typeof project?.id === "string" && project.id && typeof project.name === "string" && project.name.trim()) {
+      gameProjects.set(project.id, { id: project.id, name: project.name.trim() });
+    }
+  }
+  if (!gameProjects.size) gameProjects.set(DEFAULT_GAME_PROJECT_ID, defaults.gameProjects[0]);
+  const articles = Array.isArray(value.articles) ? value.articles.map((article) => normalizeArticle(article)).filter(Boolean) : [];
+  const articleTrash = Array.isArray(value.articleTrash) ? value.articleTrash.map((article) => normalizeArticle(article, true)).filter(Boolean) : [];
+  for (const article of [...articles, ...articleTrash]) {
+    if (!gameProjects.has(article.gameProjectId)) article.gameProjectId = gameProjects.keys().next().value;
+  }
   return {
     projects, tasks, games,
-    articles: Array.isArray(value.articles) ? value.articles.map((article) => normalizeArticle(article)).filter(Boolean) : [],
-    articleTrash: Array.isArray(value.articleTrash) ? value.articleTrash.map((article) => normalizeArticle(article, true)).filter(Boolean) : [],
+    gameProjects: [...gameProjects.values()], articles, articleTrash,
     articleCategories: Array.isArray(value.articleCategories) ? value.articleCategories : defaults.articleCategories,
     articleSettings: value.articleSettings && typeof value.articleSettings === "object" ? value.articleSettings : {}
   };
@@ -122,7 +142,8 @@ function readLegacyData() {
 }
 
 function hasRecords(value) {
-  return value.projects.length + value.tasks.length + value.games.length + value.articles.length + value.articleTrash.length > 0;
+  return value.projects.length + value.tasks.length + value.games.length + value.articles.length + value.articleTrash.length > 0 ||
+    value.gameProjects.some((project) => project.id !== DEFAULT_GAME_PROJECT_ID || project.name !== "untitled");
 }
 
 let data = emptyData();
@@ -308,8 +329,27 @@ function exportWorkspace() {
   showToast("已导出云端数据备份。");
 }
 
+function mergeJieshuArticles(workspace, imported, gameProjectId) {
+  const knownIds = new Set([...workspace.articles, ...workspace.articleTrash].map((article) => article.id));
+  const addNew = (records) => records.flatMap((article) => {
+    if (knownIds.has(article.id)) return [];
+    knownIds.add(article.id);
+    return [{ ...article, gameProjectId }];
+  });
+  const categories = new Map(workspace.articleCategories.map((category) => [category.id, category]));
+  for (const category of imported.articleCategories) categories.set(category.id, { ...categories.get(category.id), ...category });
+  return {
+    ...workspace,
+    articles: [...workspace.articles, ...addNew(imported.articles)],
+    articleTrash: [...workspace.articleTrash, ...addNew(imported.articleTrash)],
+    articleCategories: [...categories.values()],
+    articleSettings: { ...imported.articleSettings, ...workspace.articleSettings }
+  };
+}
+
 async function importWorkspaceFile(file) {
   if (!file) return;
+  const gameProject = gameProjectForRoute() ?? data.gameProjects[0];
   if (file.size > 5 * 1024 * 1024) {
     showToast("文件超过 5 MB，无法导入。");
     return;
@@ -319,14 +359,19 @@ async function importWorkspaceFile(file) {
     const source = parsed?.data !== undefined ? (typeof parsed.data === "string" ? JSON.parse(parsed.data) : parsed.data) : parsed;
     const imported = normalizeWorkspace(source);
     const isJieshuExport = source?.format === "jieshu-site-json-export";
+    const merged = isJieshuExport ? mergeJieshuArticles(data, imported, gameProject.id) : null;
     const message = isJieshuExport
-      ? `将导入 ${imported.articles.length} 条游戏开发资料，并保留 ${imported.articleTrash.length} 条回收站记录；现有工作项目和游玩记录不会被替换。继续吗？`
+      ? `将向「${gameProject.name}」添加 ${merged.articles.length - data.articles.length} 条资料和 ${merged.articleTrash.length - data.articleTrash.length} 条回收站记录，已存在的条目会保留。继续吗？`
       : "导入会替换文件中包含的项目、任务和资料；文件未包含的资料会保留。继续吗？";
     if (!confirm(message)) return;
     const previous = data;
-    if (isJieshuExport) data = { ...data, articles: imported.articles, articleTrash: imported.articleTrash, articleCategories: imported.articleCategories, articleSettings: imported.articleSettings };
+    if (isJieshuExport) data = merged;
     else {
       if (!Array.isArray(source.games)) imported.games = data.games;
+      if (!Array.isArray(source.gameProjects)) {
+        imported.gameProjects = data.gameProjects;
+        for (const article of [...imported.articles, ...imported.articleTrash]) article.gameProjectId = data.gameProjects[0].id;
+      }
       if (!Array.isArray(source.articles)) imported.articles = data.articles;
       if (!Array.isArray(source.articleTrash)) imported.articleTrash = data.articleTrash;
       if (!Array.isArray(source.articleCategories)) imported.articleCategories = data.articleCategories;
@@ -366,7 +411,7 @@ function projectProgressText(project) {
 }
 
 function updateShell(page) {
-  const labels = { home: "个人工作台", overview: "工作项目", projects: "我的项目", tasks: "所有任务", games: "游戏开发资料库", collection: "游玩记录", "article-trash": "资料回收站", project: "项目详情" };
+  const labels = { home: "个人工作台", overview: "工作项目", projects: "我的项目", tasks: "所有任务", games: "游戏创作资料站", collection: "游玩记录", "article-trash": "资料回收站", project: "项目详情" };
   workspaceShell.classList.toggle("launcher-shell", page === "home");
   const active = ["collection", "article-trash"].includes(page) ? "games" : page === "project" ? "projects" : page;
   document.querySelectorAll("[data-nav]").forEach((link) => link.classList.toggle("active", link.dataset.nav === active));
@@ -495,6 +540,20 @@ function articleCategoryName(categoryId) {
   return data.articleCategories.find((category) => category.id === categoryId)?.name ?? categoryId;
 }
 
+function gameProjectForRoute(parts = location.hash.replace(/^#\/?/, "").split("/")) {
+  if (parts[0] === "games" && parts[1] === "project") {
+    return data.gameProjects.find((project) => encodeURIComponent(project.id) === parts[2]);
+  }
+}
+
+function gameLibraryPath(project) {
+  return project ? `#/games/project/${encodeURIComponent(project.id)}` : "#/games";
+}
+
+function articlesForGameProject(gameProjectId, articles = data.articles) {
+  return gameProjectId ? articles.filter((article) => article.gameProjectId === gameProjectId) : articles;
+}
+
 function articleCard(article, inTrash = false) {
   const tags = article.tags.map((tag) => `<span class="game-tag">${escapeHtml(tag)}</span>`).join("");
   const preview = article.summary || article.content.slice(0, 160) || "还没有摘要或正文。";
@@ -505,53 +564,177 @@ function drawArticles() {
   const list = document.querySelector("#article-results");
   const count = document.querySelector("#article-count");
   if (!list || !count) return;
+  const { view, category, gameProjectId } = list.dataset;
+  const selectedCategory = category || articleCategory;
   const query = articleQuery.trim().toLocaleLowerCase();
-  const filtered = data.articles.filter((article) => {
+  const filtered = articlesForGameProject(gameProjectId).filter((article) => {
     const text = [article.title, article.summary, article.content, ...article.tags, ...article.relations].join(" ").toLocaleLowerCase();
-    return (!query || text.includes(query)) && (articleCategory === "all" || article.category === articleCategory) && (articleStatus === "all" || article.status === articleStatus) && (!articleFavoritesOnly || article.favorite);
+    return (!query || text.includes(query)) && (selectedCategory === "all" || article.category === selectedCategory) && (articleStatus === "all" || article.status === articleStatus) && (view !== "favorites" || article.favorite);
   }).sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt));
   count.textContent = `${filtered.length} 条资料`;
-  const hasFilter = query || articleCategory !== "all" || articleStatus !== "all" || articleFavoritesOnly;
-  list.innerHTML = filtered.length ? filtered.map((article) => articleCard(article)).join("") : emptyState(hasFilter ? "没有匹配的资料" : "资料库还是空的", hasFilter ? "调整搜索词或筛选条件。" : "先记录一个想法、角色或玩法机制。", hasFilter ? null : "create-article", "新建资料");
+  const hasFilter = query || articleStatus !== "all" || (!category && articleCategory !== "all");
+  if (view === "favorites" && !hasFilter && !filtered.length) {
+    list.innerHTML = emptyState("还没有收藏", "可以在条目卡片上收藏常用资料。");
+  } else {
+    list.innerHTML = filtered.length ? filtered.map((article) => articleCard(article)).join("") : emptyState(hasFilter ? "没有匹配的资料" : "这里还没有条目", hasFilter ? "调整搜索词或筛选条件。" : "可以在当前分类中创建条目。", null);
+  }
 }
 
-function renderArticleContent(content) {
-  const paragraphs = String(content ?? "").trim().split(/\n\s*\n/).filter(Boolean);
-  return paragraphs.map((paragraph) => {
-    const headingMatch = paragraph.match(/^(#{1,4})\s+(.+)$/);
-    if (headingMatch) {
-      const tag = `h${Math.min(5, headingMatch[1].length + 1)}`;
-      return `<${tag}>${escapeHtml(headingMatch[2])}</${tag}>`;
+function articleReferences(article) {
+  const inline = [...article.content.matchAll(/\[\[([^\[\]\r\n]+)\]\]/g)].map((match) => match[1].trim());
+  return [...new Set([...article.relations, ...inline])];
+}
+
+function articleReference(reference, fallback = reference, gameProjectId = DEFAULT_GAME_PROJECT_ID) {
+  const article = data.articles.find((item) => item.id === reference) ??
+    data.articles.find((item) => item.gameProjectId === gameProjectId && item.title === reference);
+  return article ? `<button class="article-reference" type="button" data-action="show-article" data-id="${escapeHtml(article.id)}">${escapeHtml(article.title)}</button>` : escapeHtml(fallback);
+}
+
+function renderArticleContent(content, gameProjectId) {
+  const inline = (line) => line.split(/(\[\[[^\[\]\r\n]+\]\])/g).map((part, index) =>
+    index % 2 ? articleReference(part.slice(2, -2).trim(), part, gameProjectId) : escapeHtml(part)
+  ).join("");
+  const blocks = [];
+  let type = "";
+  let lines = [];
+  function flush() {
+    if (type === "list") blocks.push(`<ul>${lines.map((line) => `<li>${inline(line)}</li>`).join("")}</ul>`);
+    if (type === "text") blocks.push(`<p>${lines.map(inline).join("<br>")}</p>`);
+    lines = [];
+    type = "";
+  }
+  for (const line of content.split(/\r?\n/)) {
+    const heading = line.match(/^(#{1,4})\s+(.+)$/);
+    const bullet = line.match(/^[-*]\s+(.+)$/);
+    if (!line.trim() || heading) {
+      flush();
+      if (heading) {
+        const level = heading[1].length + 1;
+        blocks.push(`<h${level}>${inline(heading[2])}</h${level}>`);
+      }
+    } else {
+      const nextType = bullet ? "list" : "text";
+      if (type !== nextType) flush();
+      type = nextType;
+      lines.push(bullet ? bullet[1] : line);
     }
-    const lines = paragraph.split(/\r?\n/);
-    if (lines.every((line) => /^[-*]\s+/.test(line))) return `<ul>${lines.map((line) => `<li>${escapeHtml(line.replace(/^[-*]\s+/, ""))}</li>`).join("")}</ul>`;
-    return `<p>${lines.map(escapeHtml).join("<br>")}</p>`;
-  }).join("") || `<p class="muted">暂无正文。</p>`;
+  }
+  flush();
+  return blocks.join("") || `<p class="muted">暂无正文。</p>`;
 }
 
 function showArticle(articleId) {
   const article = data.articles.find((item) => item.id === articleId) || data.articleTrash.find((item) => item.id === articleId);
   if (!article) return;
-  const related = article.relations.map((relation) => data.articles.find((item) => item.id === relation || item.title === relation)?.title ?? relation);
-  const backlinks = data.articles.filter((item) => item.id !== article.id && item.relations.some((relation) => relation === article.id || relation === article.title));
+  const related = articleReferences(article).map((reference) => articleReference(reference, reference, article.gameProjectId));
+  const backlinks = data.articles.filter((item) => item.id !== article.id && articleReferences(item).some((reference) =>
+    reference === article.id || (reference === article.title && item.gameProjectId === article.gameProjectId)
+  ));
   const actions = data.articles.some((item) => item.id === article.id)
     ? `<button class="button primary" type="button" data-action="edit-article" data-id="${escapeHtml(article.id)}">编辑资料</button>`
     : `<button class="button" type="button" data-action="restore-article" data-id="${escapeHtml(article.id)}">恢复资料</button>`;
-  dialog.innerHTML = `<article class="article-reader"><header class="dialog-header"><div><span class="article-category">${escapeHtml(articleCategoryName(article.category))}</span><h2 id="dialog-title">${escapeHtml(article.title)}</h2><p>${escapeHtml(article.status)}${article.year ? ` · ${escapeHtml(article.year)}` : ""}</p></div><button class="dialog-close" type="button" data-action="close-dialog" aria-label="关闭">×</button></header>${article.summary ? `<p class="article-reader-summary">${escapeHtml(article.summary)}</p>` : ""}<div class="article-reader-body">${renderArticleContent(article.content)}</div>${article.tags.length ? `<div class="article-tags">${article.tags.map((tag) => `<span class="game-tag">${escapeHtml(tag)}</span>`).join("")}</div>` : ""}${related.length ? `<section class="article-links"><strong>关联条目</strong><p>${related.map(escapeHtml).join("、")}</p></section>` : ""}${backlinks.length ? `<section class="article-links"><strong>被这些条目引用</strong><p>${backlinks.map((item) => escapeHtml(item.title)).join("、")}</p></section>` : ""}<div class="dialog-actions"><button class="button" type="button" data-action="close-dialog">关闭</button>${actions}</div></article>`;
-  dialog.showModal();
+  dialog.innerHTML = `<article class="article-reader"><header class="dialog-header"><div><span class="article-category">${escapeHtml(articleCategoryName(article.category))}</span><h2 id="dialog-title">${escapeHtml(article.title)}</h2><p>${escapeHtml(article.status)}${article.year ? ` · ${escapeHtml(article.year)}` : ""}</p></div><button class="dialog-close" type="button" data-action="close-dialog" aria-label="关闭">×</button></header>${article.summary ? `<p class="article-reader-summary">${escapeHtml(article.summary)}</p>` : ""}<div class="article-reader-body">${renderArticleContent(article.content, article.gameProjectId)}</div>${article.tags.length ? `<div class="article-tags">${article.tags.map((tag) => `<span class="game-tag">${escapeHtml(tag)}</span>`).join("")}</div>` : ""}${related.length ? `<section class="article-links"><strong>关联条目</strong><p>${related.join("、")}</p></section>` : ""}${backlinks.length ? `<section class="article-links"><strong>被这些条目引用</strong><p>${backlinks.map((item) => articleReference(item.id)).join("、")}</p></section>` : ""}<div class="dialog-actions"><button class="button" type="button" data-action="close-dialog">关闭</button>${actions}</div></article>`;
+  if (!dialog.open) dialog.showModal();
+  dialog.querySelector(".dialog-close").focus();
 }
 
-function renderGames() {
-  const drafts = data.articles.filter((article) => article.status === "草稿").length;
-  const settingsNote = data.articleSettings.note ? `<aside class="library-note"><strong>${escapeHtml(data.articleSettings.projectName || "设定集")}</strong><p>${escapeHtml(data.articleSettings.note)}</p></aside>` : "";
-  const categoryOptions = data.articleCategories.map((category) => `<option value="${escapeHtml(category.id)}" ${articleCategory === category.id ? "selected" : ""}>${escapeHtml(category.name)}</option>`).join("");
-  return `${heading("GAME DEVELOPMENT WIKI", "游戏开发资料库", "把灵感、世界观、角色、剧情、玩法和技术方案放在一处。", `<a class="button" href="#/collection">游玩记录 ${data.games.length ? `(${data.games.length})` : ""}</a><a class="button" href="#/article-trash">回收站 ${data.articleTrash.length ? `(${data.articleTrash.length})` : ""}</a><button class="button primary" type="button" data-action="create-article"><span class="icon-plus" aria-hidden="true">＋</span>新建资料</button>`)}
-    <section class="stat-grid"><article class="stat-card"><div class="stat-top"><span>有效资料</span><span class="stat-icon" aria-hidden="true">▤</span></div><div class="stat-value">${data.articles.length}<small>条</small></div><div class="stat-foot">已迁入的游戏设定与笔记</div></article><article class="stat-card"><div class="stat-top"><span>资料分类</span><span class="stat-icon" aria-hidden="true">▦</span></div><div class="stat-value">${data.articleCategories.length}<small>类</small></div><div class="stat-foot">可按世界、玩法或技术筛选</div></article><article class="stat-card attention"><div class="stat-top"><span>待整理草稿</span><span class="stat-icon" aria-hidden="true">✎</span></div><div class="stat-value">${drafts}<small>条</small></div><div class="stat-foot">草稿可继续补充和关联</div></article><article class="stat-card"><div class="stat-top"><span>回收站</span><span class="stat-icon" aria-hidden="true">⌫</span></div><div class="stat-value">${data.articleTrash.length}<small>条</small></div><div class="stat-foot">删除的资料可以恢复</div></article></section>${settingsNote}
-    <section><div class="section-heading"><div><h2>全部资料</h2><p>支持按标题、正文、标签与分类搜索。</p></div><span class="game-count" id="article-count"></span></div><div class="filter-bar"><label class="search-wrap"><span class="sr-only">搜索开发资料</span><input class="search-input" id="article-search" type="search" placeholder="搜索标题、内容或标签" value="${escapeHtml(articleQuery)}"></label><label><span class="sr-only">按分类筛选</span><select class="filter-select" id="article-category-filter"><option value="all">全部分类</option>${categoryOptions}</select></label><label><span class="sr-only">按状态筛选</span><select class="filter-select" id="article-status-filter"><option value="all" ${articleStatus === "all" ? "selected" : ""}>全部状态</option><option value="草稿" ${articleStatus === "草稿" ? "selected" : ""}>草稿</option><option value="验证中" ${articleStatus === "验证中" ? "selected" : ""}>验证中</option><option value="已定稿" ${articleStatus === "已定稿" ? "selected" : ""}>已定稿</option></select></label><label><span class="sr-only">收藏筛选</span><select class="filter-select" id="article-favorite-filter"><option value="all" ${articleFavoritesOnly ? "" : "selected"}>全部资料</option><option value="favorites" ${articleFavoritesOnly ? "selected" : ""}>只看收藏</option></select></label></div><div class="article-grid" id="article-results"></div></section>`;
+function articleNavigation(activeView, project) {
+  const base = gameLibraryPath(project);
+  const views = Object.entries(ARTICLE_VIEWS).map(([id, name]) =>
+    `<a href="${base}${id === "overview" ? "" : `/${id}`}"${id === activeView ? ' aria-current="page"' : ""}>${name}</a>`
+  ).join("");
+  return `<nav class="library-nav" aria-label="资料站导航">${project ? '<a href="#/games">所有游戏项目</a>' : ""}${views}
+    <a href="${project ? `${base}/trash` : "#/article-trash"}"${activeView === "trash" ? ' aria-current="page"' : ""}>回收站</a></nav>`;
+}
+
+function renderGameProjectFolders() {
+  const folderIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8A1.5 1.5 0 0 1 19 18.5H5A1.5 1.5 0 0 1 3.5 17Z"/></svg>';
+  const counts = new Map();
+  for (const article of data.articles) counts.set(article.gameProjectId, (counts.get(article.gameProjectId) ?? 0) + 1);
+  return `<section class="library-group">
+    <div class="library-folder-heading"><h2>游戏项目</h2><button class="button" type="button" data-action="create-game-project">新建游戏项目</button></div>
+    <div class="library-categories">${data.gameProjects.map((project) => `<a class="library-category-card library-folder" href="${gameLibraryPath(project)}">
+      ${folderIcon}<strong>${escapeHtml(project.name)}</strong><small>${counts.get(project.id) ?? 0} 条</small>
+    </a>`).join("")}</div>
+  </section>`;
+}
+
+function renderArticleOverview(project) {
+  const { projectName, subtitle, note } = !project || project.id === DEFAULT_GAME_PROJECT_ID ? data.articleSettings : {};
+  const articles = articlesForGameProject(project?.id);
+  const base = gameLibraryPath(project);
+  const categories = new Map(data.articleCategories.map((category) => [category.id, category]));
+  const counts = new Map();
+  for (const article of articles) counts.set(article.category, (counts.get(article.category) ?? 0) + 1);
+  const groups = ARTICLE_CATEGORY_GROUPS.map(([name, ids]) => {
+    const entries = ids.map((id) => categories.get(id)).filter(Boolean);
+    for (const entry of entries) categories.delete(entry.id);
+    return [name, entries];
+  });
+  groups.push(["其他分类", [...categories.values()]]);
+  const sections = groups.filter(([, entries]) => entries.length).map(([name, entries]) => `
+    <section class="library-group">
+      <h2>${name}</h2>
+      <div class="library-categories">${entries.map((category) => `<a class="library-category-card" href="${base}/category/${encodeURIComponent(category.id)}">
+        <span><strong>${escapeHtml(category.name)}</strong><span>${counts.get(category.id) ?? 0} 条</span></span>
+        ${category.description ? `<p>${escapeHtml(category.description)}</p>` : ""}
+      </a>`).join("")}</div>
+    </section>`).join("");
+  const recent = [...articles].sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt)).slice(0, 6);
+  return `<div class="library-overview">
+    ${project ? "" : renderGameProjectFolders()}
+    <div class="library-intro">
+      <div><h2>${escapeHtml(project ? "项目概览" : projectName || "资料概览")}</h2>${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ""}</div>
+      <div class="library-totals">${articles.length} 条资料 · ${data.articleCategories.length} 个分类 · ${articles.filter((article) => article.favorite).length} 条收藏</div>
+    </div>
+    ${note ? `<aside class="library-note"><strong>项目便笺</strong><p>${escapeHtml(note)}</p></aside>` : ""}
+    ${sections}
+    ${recent.length ? `<section class="library-group"><div class="library-recent-heading"><h2>最近更新</h2><a href="${base}/all">查看全部</a></div><div class="article-grid">${recent.map((article) => articleCard(article)).join("")}</div></section>` : ""}
+  </div>`;
+}
+
+function renderArticleTimeline(project) {
+  const years = new Map();
+  for (const article of articlesForGameProject(project?.id)) {
+    const year = article.year.trim();
+    if (!year) continue;
+    if (!years.has(year)) years.set(year, []);
+    years.get(year).push(article);
+  }
+  if (!years.size) return emptyState("时间线还没有条目", "给资料填写年份或故事时间，就会显示在这里。", null);
+  return `<div class="library-timeline">${[...years].sort(([a], [b]) => a.localeCompare(b, "zh-CN", { numeric: true })).map(([year, articles]) =>
+    `<section><h3>${escapeHtml(year)}</h3><div class="article-grid">${articles.map((article) => articleCard(article)).join("")}</div></section>`
+  ).join("")}</div>`;
+}
+
+function renderGames(view, category, project) {
+  const categoryOptions = data.articleCategories.map((entry) => `<option value="${escapeHtml(entry.id)}" ${articleCategory === entry.id ? "selected" : ""}>${escapeHtml(entry.name)}</option>`).join("");
+  const statusOptions = ARTICLE_STATUSES.map((status) => `<option ${articleStatus === status ? "selected" : ""}>${status}</option>`).join("");
+  const secondaryAction = project ? `<button class="button" type="button" data-action="rename-game-project" data-id="${escapeHtml(project.id)}">重命名项目</button>` : '<a class="button" href="#/collection">游玩记录</a>';
+  const headingActions = `${secondaryAction}<button class="button primary" type="button" data-action="create-article" data-category="${escapeHtml(category?.id)}" data-project-id="${escapeHtml(project?.id)}"><span class="icon-plus" aria-hidden="true">＋</span>新建条目</button>`;
+  const header = heading(project ? "游戏项目" : "界书", project?.name ?? "游戏创作资料站", "", headingActions) + articleNavigation(view, project);
+  if (view === "overview") return header + renderArticleOverview(project);
+  if (view === "timeline") return header + `<section class="library-group"><h2>故事时间线</h2>${renderArticleTimeline(project)}</section>`;
+  if (view === "trash") return header + renderArticleTrashList(project);
+  return `${header}<section>
+    <div class="section-heading"><div><h2>${escapeHtml(category?.name ?? ARTICLE_VIEWS[view])}</h2>${category?.description ? `<p>${escapeHtml(category.description)}</p>` : ""}</div><span class="game-count" id="article-count"></span></div>
+    <div class="filter-bar">
+      <label class="search-wrap"><span class="sr-only">搜索条目</span><input class="search-input" id="article-search" type="search" placeholder="搜索标题、正文或标签" value="${escapeHtml(articleQuery)}"></label>
+      ${category ? "" : `<label><span class="sr-only">按分类筛选</span><select class="filter-select" id="article-category-filter"><option value="all">全部分类</option>${categoryOptions}</select></label>`}
+      <label><span class="sr-only">按状态筛选</span><select class="filter-select" id="article-status-filter"><option value="all">全部状态</option>${statusOptions}</select></label>
+    </div>
+    <div class="article-grid" id="article-results" data-view="${view}" data-category="${escapeHtml(category?.id)}" data-game-project-id="${escapeHtml(project?.id)}"></div>
+  </section>`;
+}
+
+function renderArticleTrashList(project) {
+  const trash = articlesForGameProject(project?.id, data.articleTrash);
+  return `<div class="article-grid">${trash.length ? trash.map((article) => articleCard(article, true)).join("") : emptyState("回收站为空", "删除的开发资料会暂存在这里。", null)}</div>`;
 }
 
 function renderArticleTrash() {
-  return `${heading("ARCHIVE", "资料回收站", "已删除的资料保留在这里，可以恢复到资料库。", `<a class="button" href="#/games">返回资料库</a>`)}<div class="article-grid">${data.articleTrash.length ? data.articleTrash.map((article) => articleCard(article, true)).join("") : emptyState("回收站为空", "删除的开发资料会暂存在这里。", null, "")}</div>`;
+  return heading("界书", "资料回收站", "已删除的资料可以恢复到资料站。") + articleNavigation("trash") + renderArticleTrashList();
 }
 
 function render() {
@@ -562,7 +745,19 @@ function render() {
   else if (page === "overview") app.innerHTML = renderOverview();
   else if (page === "projects") app.innerHTML = renderProjects();
   else if (page === "tasks") app.innerHTML = renderTasks();
-  else if (page === "games") app.innerHTML = renderGames();
+  else if (page === "games") {
+    if (articleRoute !== location.hash) {
+      articleRoute = location.hash;
+      articleQuery = "";
+      articleCategory = "all";
+      articleStatus = "all";
+    }
+    const project = gameProjectForRoute(parts);
+    const [subpage, categoryPath] = parts.slice(project ? 3 : 1);
+    const category = subpage === "category" ? data.articleCategories.find((entry) => encodeURIComponent(entry.id) === categoryPath) : undefined;
+    const view = category ? "category" : subpage === "trash" || Object.hasOwn(ARTICLE_VIEWS, subpage) ? subpage : "overview";
+    app.innerHTML = renderGames(view, category, project);
+  }
   else if (page === "collection") app.innerHTML = renderGameCollection();
   else if (page === "article-trash") app.innerHTML = renderArticleTrash();
   else app.innerHTML = renderProjectDetail(decodeURIComponent(parts[1] ?? ""));
@@ -645,14 +840,59 @@ function openForm(kind, recordId = "", parentId = "") {
   });
 }
 
-function openArticleForm(recordId = "") {
+function openGameProjectForm(projectId) {
+  const existing = data.gameProjects.find((project) => project.id === projectId);
+  const title = existing ? "重命名游戏项目" : "新建游戏项目";
+  dialog.innerHTML = `<form class="dialog-form" id="game-project-form">
+    <div class="dialog-header"><h2 id="dialog-title">${title}</h2><button class="dialog-close" type="button" data-action="close-dialog" aria-label="关闭">×</button></div>
+    ${field("项目名称", "name", existing?.name, { required: true })}
+    <div class="dialog-actions"><button class="button" type="button" data-action="close-dialog">取消</button><button class="button primary" type="submit">保存</button></div>
+  </form>`;
+  dialog.showModal();
+  const form = dialog.querySelector("#game-project-form");
+  const input = form.elements.name;
+  const submit = form.querySelector('[type="submit"]');
+  input.focus();
+  input.addEventListener("input", () => input.setCustomValidity(""));
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const name = input.value.trim();
+    const duplicate = data.gameProjects.some((project) => project.id !== projectId && project.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    if (!name || duplicate) {
+      input.setCustomValidity(name ? "已存在同名的游戏项目。" : "请输入项目名称。");
+      input.reportValidity();
+      return;
+    }
+    const project = { id: existing?.id ?? id(), name };
+    const previous = data.gameProjects;
+    const updated = existing ? previous.map((item) => item.id === project.id ? project : item) : [...previous, project];
+    data.gameProjects = updated;
+    submit.disabled = true;
+    const saved = await saveData(existing ? "游戏项目已重命名" : "游戏项目已创建");
+    if (!saved && data.gameProjects === updated) data.gameProjects = previous;
+    if (!dialog.open || !dialog.contains(form)) return;
+    if (!saved) {
+      submit.disabled = false;
+      return;
+    }
+    dialog.close();
+    if (existing) render();
+    else location.hash = gameLibraryPath(project);
+  });
+}
+
+function openArticleForm(recordId = "", categoryId = "", gameProjectId = "") {
   const existing = data.articles.find((article) => article.id === recordId);
+  const initialProjectId = existing?.gameProjectId || gameProjectId || data.gameProjects[0].id;
+  const projectChoices = data.gameProjects.map((project) => [project.id, project.name]);
   const categoryChoices = data.articleCategories.map((category) => [category.id, category.name]);
-  const initialCategory = existing?.category ?? "inspiration";
+  const initialCategory = existing?.category || categoryId || "inspiration";
+  if (!categoryChoices.some(([id]) => id === initialCategory)) categoryChoices.push([initialCategory, initialCategory]);
+  const statuses = [...new Set([...ARTICLE_STATUSES, existing?.status || "草稿"])];
   const relations = existing?.relations.map((relation) => data.articles.find((article) => article.id === relation)?.title ?? relation).join(", ") ?? "";
   const initialTemplate = data.articleCategories.find((category) => category.id === initialCategory)?.template ?? "";
-  const fields = `${field("资料标题", "title", existing?.title, { required: true, full: true, placeholder: "例如：核心循环、角色动机" })}${field("分类", "category", initialCategory, { type: "select", choices: categoryChoices, required: true })}${field("状态", "status", existing?.status ?? "草稿", { type: "select", choices: [["草稿", "草稿"], ["验证中", "验证中"], ["已定稿", "已定稿"]] })}${field("一句话摘要", "summary", existing?.summary, { type: "textarea", full: true, placeholder: "列表里显示的简短说明" })}${field("正文（支持 Markdown 标题和列表）", "content", existing?.content ?? initialTemplate, { type: "textarea", full: true, placeholder: "## 核心概念\n记录细节、规则和待验证的问题。" })}${field("标签（逗号分隔）", "tags", existing?.tags.join(", "), { full: true, placeholder: "战斗, 核心循环" })}${field("关联条目标题（逗号分隔）", "relations", relations, { full: true, placeholder: "例如：游戏的主要设定, 半人马boss" })}${field("年份 / 时间线", "year", existing?.year, { placeholder: "可不填" })}${field("收藏", "favorite", String(Boolean(existing?.favorite)), { type: "select", choices: [["false", "否"], ["true", "是"]] })}`;
-  dialog.innerHTML = `<form class="dialog-form" id="article-form"><div class="dialog-header"><div><h2 id="dialog-title">${existing ? "编辑开发资料" : "新建开发资料"}</h2><p>内容会同步到云端；保留你原来的分类、正文和标签。</p></div><button class="dialog-close" type="button" data-action="close-dialog" aria-label="关闭">×</button></div><div class="form-grid">${fields}</div><div class="dialog-actions"><button class="button" type="button" data-action="close-dialog">取消</button><button class="button primary" type="submit">保存资料</button></div></form>`;
+  const fields = `${field("资料标题", "title", existing?.title, { required: true, full: true, placeholder: "例如：核心循环、角色动机" })}${field("分类", "category", initialCategory, { type: "select", choices: categoryChoices, required: true })}${field("状态", "status", existing?.status ?? "草稿", { type: "select", choices: statuses.map((status) => [status, status]) })}${field("一句话摘要", "summary", existing?.summary, { type: "textarea", full: true, placeholder: "列表里显示的简短说明" })}${field("正文（支持 Markdown 和 [[条目名称]] 内链）", "content", existing?.content ?? initialTemplate, { type: "textarea", full: true, placeholder: "## 核心概念\n记录细节、规则和待验证的问题。" })}${field("标签（逗号分隔）", "tags", existing?.tags.join(", "), { full: true, placeholder: "战斗, 核心循环" })}${field("关联条目标题（逗号分隔）", "relations", relations, { full: true, placeholder: "例如：游戏的主要设定, 半人马boss" })}${field("年份 / 时间线", "year", existing?.year, { placeholder: "可不填" })}${field("收藏", "favorite", String(Boolean(existing?.favorite)), { type: "select", choices: [["false", "否"], ["true", "是"]] })}`;
+  dialog.innerHTML = `<form class="dialog-form" id="article-form"><div class="dialog-header"><div><h2 id="dialog-title">${existing ? "编辑开发资料" : "新建开发资料"}</h2><p>内容会同步到云端；保留你原来的分类、正文和标签。</p></div><button class="dialog-close" type="button" data-action="close-dialog" aria-label="关闭">×</button></div><div class="form-grid">${field("游戏项目", "gameProjectId", initialProjectId, { type: "select", choices: projectChoices, required: true, full: true })}${fields}</div><div class="dialog-actions"><button class="button" type="button" data-action="close-dialog">取消</button><button class="button primary" type="submit">保存资料</button></div></form>`;
   dialog.showModal();
   dialog.querySelector("#field-category").dataset.currentCategory = initialCategory;
   dialog.querySelector("#article-form").addEventListener("submit", (event) => {
@@ -661,6 +901,7 @@ function openArticleForm(recordId = "") {
     const now = new Date().toISOString();
     const values = {
       title: String(form.get("title") ?? "").trim(),
+      gameProjectId: data.gameProjects.find((project) => project.id === form.get("gameProjectId"))?.id ?? initialProjectId,
       category: String(form.get("category") ?? "inspiration"),
       status: String(form.get("status") ?? "草稿"),
       summary: String(form.get("summary") ?? "").trim(),
@@ -733,7 +974,8 @@ document.addEventListener("click", (event) => {
     if (error) showToast(`退出登录失败：${error.message}`);
   });
   else if (action === "show-article") showArticle(recordId);
-  else if (action === "create-article") openArticleForm();
+  else if (action === "create-game-project" || action === "rename-game-project") openGameProjectForm(recordId);
+  else if (action === "create-article") openArticleForm("", button.dataset.category, projectId);
   else if (action === "edit-article") {
     if (dialog.open) dialog.close();
     openArticleForm(recordId);
@@ -782,9 +1024,6 @@ document.addEventListener("change", (event) => {
     drawArticles();
   } else if (target.id === "article-status-filter") {
     articleStatus = target.value;
-    drawArticles();
-  } else if (target.id === "article-favorite-filter") {
-    articleFavoritesOnly = target.value === "favorites";
     drawArticles();
   } else if (target.id === "field-category") {
     const content = dialog.querySelector("#field-content");

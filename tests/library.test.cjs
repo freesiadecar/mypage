@@ -1,0 +1,103 @@
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { test } = require("node:test");
+const vm = require("node:vm");
+
+const appSource = readFileSync(`${__dirname}/../app.js`, "utf8");
+
+function loadLibrary() {
+  const elements = new Map();
+  const context = vm.createContext({
+    window: { addEventListener() {} },
+    document: { querySelector: (selector) => elements.get(selector), addEventListener() {} },
+    fixture: {
+      format: "jieshu-site-json-export",
+      structure: { categories: [
+        { id: "world", name: "世界观", template: "## 世界背景" },
+        { id: "system", name: "玩法设计", template: "## 核心循环" },
+        { id: "custom", name: "待整理" }
+      ] },
+      settings: { projectName: "测试设定集", note: "一段便笺" },
+      entries: [
+        { id: "world", title: "群岛", category: "world", year: "2", content: "## 开端\n- [[核心]]\n- <script>" },
+        { id: "mechanic", title: "核心", category: "system", year: "10", favorite: true }
+      ],
+      trash: [{ id: "removed", title: "废弃资料", status: "完善中", deletedAt: "2026-11-30" }]
+    }
+  });
+  vm.runInContext(appSource.replace(/\bvoid startApp\(\);\s*$/, ""), context);
+  vm.runInContext("data = normalizeWorkspace(fixture)", context);
+  return { context, elements };
+}
+
+test("界书数据按分类组织，便笺、模板与回收站状态保留", () => {
+  const { context } = loadLibrary();
+  const overview = context.renderGames("overview");
+  assert.match(overview, /我的收藏[\s\S]*故事时间线[\s\S]*回收站/);
+  assert.match(overview, /测试设定集[\s\S]*一段便笺/);
+  assert.match(overview, /游戏开发[\s\S]*#\/games\/category\/system[\s\S]*世界设定[\s\S]*#\/games\/category\/world[\s\S]*其他分类/);
+  const category = vm.runInContext("data.articleCategories.find((entry) => entry.id === 'system')", context);
+  assert.equal(category.template, "## 核心循环");
+  assert.match(context.renderGames("category", category), /data-action="create-article" data-category="system"/);
+  assert.match(context.renderArticleTrash(), /废弃资料[\s\S]*完善中/);
+});
+
+test("收藏与分类筛选、时间线和正文内链都使用导入条目", () => {
+  const { context, elements } = loadLibrary();
+  const count = {};
+  const list = { dataset: { view: "favorites", category: "" } };
+  elements.set("#article-results", list);
+  elements.set("#article-count", count);
+  context.drawArticles();
+  assert.match(list.innerHTML, /核心/);
+  assert.doesNotMatch(list.innerHTML, /群岛/);
+  assert.equal(count.textContent, "1 条资料");
+  list.dataset = { view: "category", category: "world" };
+  context.drawArticles();
+  assert.match(list.innerHTML, /群岛/);
+  assert.match(context.renderArticleTimeline(), /<h3>2<\/h3>[\s\S]*<h3>10<\/h3>/);
+  const article = vm.runInContext("data.articles[0]", context);
+  assert.equal(context.articleReferences(article).join(","), "核心");
+  const content = context.renderArticleContent(article.content);
+  assert.match(content, /<h3>开端<\/h3><ul><li><button[^>]+data-id="mechanic">核心<\/button>/);
+  assert.match(content, /&lt;script&gt;/);
+  assert.doesNotMatch(content, /<script>/);
+});
+
+test("旧备份归入 untitled，重命名和重新读取备份时保留项目归属", () => {
+  const { context, elements } = loadLibrary();
+  vm.runInContext(`data = normalizeWorkspace({ ...data, gameProjects: undefined,
+    articles: data.articles.map((article) => ({ ...article, gameProjectId: undefined })),
+    articleTrash: data.articleTrash.map((article) => ({ ...article, gameProjectId: undefined })) })`, context);
+  assert.match(context.renderGameProjectFolders(), /#\/games\/project\/untitled[\s\S]*untitled[\s\S]*2 条/);
+  assert.equal(vm.runInContext("[...data.articles, ...data.articleTrash].every((article) => article.gameProjectId === 'untitled')", context), true);
+  vm.runInContext(`data.gameProjects[0].name = '群岛项目';
+    data.gameProjects.push({ id: 'second', name: '另一款游戏' });
+    data.articles.push(normalizeArticle({ id: 'other-core', title: '核心', gameProjectId: 'second', year: '40', favorite: true }));
+    data = normalizeWorkspace(JSON.stringify(data));`, context);
+  const oldProject = context.gameProjectForRoute(["games", "project", "untitled"]);
+  const newProject = context.gameProjectForRoute(["games", "project", "second"]);
+  assert.equal(oldProject.name, "群岛项目");
+  assert.match(context.renderGames("overview", undefined, oldProject), /群岛项目[\s\S]*#\/games\/project\/untitled\/category\/world/);
+  assert.doesNotMatch(context.renderArticleTimeline(oldProject), /40/);
+  assert.doesNotMatch(context.renderArticleTrashList(newProject), /废弃资料/);
+  assert.match(context.renderArticleTrashList(oldProject), /废弃资料/);
+  const list = { dataset: { view: "favorites", gameProjectId: "second" } };
+  elements.set("#article-results", list);
+  elements.set("#article-count", {});
+  context.drawArticles();
+  assert.match(list.innerHTML, /data-id="other-core"/);
+  assert.doesNotMatch(list.innerHTML, /data-id="mechanic"/);
+  assert.match(context.articleReference("核心", undefined, "second"), /data-id="other-core"/);
+});
+
+test("重复导入界书只添加新条目，并保留其他游戏项目和回收站", () => {
+  const { context } = loadLibrary();
+  const merged = vm.runInContext(`mergeJieshuArticles(data, normalizeWorkspace({ ...fixture, entries: [
+    { id: 'world', title: '不同的标题' }, { id: 'removed', title: '回收站的旧条目' }, { id: 'new', title: '新资料' }
+  ] }), 'second')`, context);
+  assert.equal(merged.articles.map((article) => article.title).join(","), "群岛,核心,新资料");
+  assert.equal(merged.articles.find((article) => article.id === "new").gameProjectId, "second");
+  assert.equal(merged.articleTrash.length, 1);
+  assert.equal(merged.articleTrash[0].gameProjectId, "untitled");
+});
