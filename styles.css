@@ -122,17 +122,68 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
 .text-link:hover { text-decoration: underline; }
 .project-grid, .game-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .article-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.home-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; max-width: 900px; margin-top: 30px; }
-.home-card { display: flex; min-height: 260px; flex-direction: column; align-items: flex-start; padding: 25px; border: 1px solid #e8eaf1; border-radius: 17px; background: #fff; text-decoration: none; transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease; }
-.home-card:hover { transform: translateY(-3px); border-color: #d5d9e8; box-shadow: 0 14px 30px #252d4310; }
-.home-card:focus-visible { outline: 3px solid #b5b8ff; outline-offset: 3px; }
-.home-card-icon { display: grid; width: 50px; height: 50px; margin-bottom: 22px; place-items: center; border-radius: 15px; background: #edeeff; color: #5963d4; }
-.home-card-icon svg { width: 25px; height: 25px; }
-.game-home .home-card-icon { background: #eff6e6; color: #658a35; }
-.home-card-kicker { margin-bottom: 8px; color: #8990a2; font-size: 9px; font-weight: 750; letter-spacing: .14em; }
-.home-card > strong { font-size: 22px; letter-spacing: -.035em; }
-.home-card-description { max-width: 360px; margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.7; }
-.home-card-meta { margin-top: auto; padding-top: 18px; color: #747c8d; font-size: 11px; }
+.launcher-shell .sidebar, .launcher-shell .topbar { display: none; }
+.launcher-shell .main-shell { margin-left: 0; }
+.launcher-shell .page-content, .entry-dialog:has(.launcher-dialog) {
+  color-scheme: light dark;
+  --launcher-bg: light-dark(#f7f8fa, #15171b);
+  --launcher-surface: light-dark(#fff, #1d2025);
+  --launcher-border: light-dark(#e0e4ea, #373c45);
+  --launcher-ink: light-dark(#1f2733, #edf0f5);
+  --launcher-muted: light-dark(#566171, #aeb8c8);
+  --launcher-accent: light-dark(#344763, #bdcee7);
+  --launcher-accent-ink: light-dark(#fff, #1d2838);
+  --launcher-hover: light-dark(#f0f3f8, #252b35);
+  color: var(--launcher-ink);
+}
+[data-workspace-theme="light"] :is(.launcher-shell .page-content, .entry-dialog:has(.launcher-dialog)) { color-scheme: light; }
+[data-workspace-theme="dark"] :is(.launcher-shell .page-content, .entry-dialog:has(.launcher-dialog)) { color-scheme: dark; }
+.launcher-shell .page-content { display: flex; width: 100%; min-height: 100vh; flex-direction: column; padding: 0; background: var(--launcher-bg); }
+.launcher-width { width: min(calc(100% - clamp(32px, 8vw, 96px)), 1056px); margin-inline: auto; }
+.launcher-header { border-bottom: 1px solid var(--launcher-border); background: var(--launcher-surface); }
+.launcher-header > div, .launcher-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.launcher-header > div { min-height: 68px; }
+.launcher-brand, .launcher-actions { display: flex; align-items: center; gap: 10px; }
+.launcher-brand { min-width: 0; }
+.launcher-mark, .home-card-icon { display: grid; flex: 0 0 auto; place-items: center; }
+.launcher-mark { width: 34px; height: 34px; border-radius: 9px; background: var(--launcher-accent); color: var(--launcher-accent-ink); }
+.launcher-mark svg, .launcher-actions svg { width: 18px; height: 18px; }
+.launcher-shell .button, .launcher-dialog .button { min-height: 38px; border-color: var(--launcher-border); background: var(--launcher-surface); color: var(--launcher-ink); font-size: .875rem; transition: none; }
+.launcher-shell .button:hover, .launcher-dialog .button:hover { transform: none; background: var(--launcher-hover); box-shadow: none; }
+.launcher-shell .button.primary, .launcher-dialog .button.primary { border-color: var(--launcher-accent); background: var(--launcher-accent); color: var(--launcher-accent-ink); box-shadow: none; }
+.launcher-shell .button.primary:hover, .launcher-dialog .button.primary:hover { filter: brightness(.92); }
+.launcher-shell .launcher-theme { width: 38px; padding: 0; }
+.launcher-body { flex: 1; padding-block: clamp(36px, 7vw, 84px) 56px; }
+.launcher-heading { flex-wrap: wrap; margin-bottom: 34px; }
+.launcher-heading h1 { color: inherit; font-size: clamp(1.75rem, 4vw, 2.5rem); }
+.launcher-groups, .home-grid { display: grid; gap: 18px; }
+.launcher-groups { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; gap: 30px 24px; }
+.launcher-group h2 { margin: 0 0 12px; color: var(--launcher-muted); font-size: .875rem; }
+.home-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); }
+.home-card { display: flex; min-width: 0; min-height: 168px; flex-direction: column; align-items: flex-start; padding: 21px; border: 1px solid var(--launcher-border); border-radius: 12px; background: var(--launcher-surface); text-decoration: none; overflow-wrap: anywhere; }
+.home-card:hover { border-color: var(--launcher-muted); background: var(--launcher-hover); }
+.home-card:focus-visible { outline: 2px solid var(--launcher-accent); outline-offset: 3px; }
+.home-card-icon { width: 41px; height: 41px; margin-bottom: 14px; border-radius: 9px; background: var(--launcher-hover); color: var(--launcher-accent); }
+.home-card-icon[data-icon="book"] { background: light-dark(#edf3ef, #293834); color: light-dark(#3f6354, #aed0c0); }
+.home-card-icon svg { width: 22px; height: 22px; }
+.home-card > strong { font-size: 1.125rem; }
+.home-card-description { margin-top: 6px; color: var(--launcher-muted); font-size: 1rem; line-height: 1.6; }
+.launcher-footer { padding-block: 17px 22px; border-top: 1px solid var(--launcher-border); color: var(--launcher-muted); font-size: .8125rem; }
+.launcher-empty { padding: 22px; border: 1px dashed var(--launcher-border); border-radius: 12px; color: var(--launcher-muted); }
+.entry-dialog:has(.launcher-dialog) { border-color: var(--launcher-border); border-radius: 12px; background: var(--launcher-surface); box-shadow: none; }
+.entry-dialog:has(.launcher-dialog)::backdrop { backdrop-filter: none; }
+.launcher-dialog .dialog-close { background: var(--launcher-hover); color: var(--launcher-ink); }
+.launcher-dialog .form-field :is(label, input, select), .launcher-dialog .launcher-hide { color: var(--launcher-ink); font-size: .875rem; }
+.launcher-dialog .form-field :is(input, select) { border-color: var(--launcher-border); background: var(--launcher-surface); }
+.launcher-hide { display: flex; align-items: center; gap: 6px; margin-top: 16px; }
+.launcher-tool-list { display: grid; margin: 16px 0 0; padding: 0; list-style: none; }
+.launcher-tool-list li { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--launcher-border); }
+.launcher-tool-list li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.launcher-tool-list li > div span { display: block; }
+.launcher-note, .launcher-tool-list li > div span { color: var(--launcher-muted); font-size: .875rem; }
+.launcher-dialog .button.danger, .launcher-error { color: light-dark(#9a3444, #ffacb5); }
+.launcher-error { margin: 10px 0 0; font-size: .875rem; }
+.launcher-error:empty { display: none; }
 .project-card, .game-card { min-width: 0; padding: 19px; border: 1px solid #eceef3; border-radius: 16px; background: #fff; }
 .project-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .project-avatar { display: grid; width: 37px; height: 37px; flex: 0 0 auto; place-items: center; border-radius: 12px; color: white; font-size: 14px; font-weight: 700; }
@@ -265,8 +316,6 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
   .stat-card { min-height: 105px; padding: 13px; }
   .stat-value { font-size: 25px; }
   .project-grid, .game-grid, .article-grid { grid-template-columns: 1fr; }
-  .home-grid { grid-template-columns: 1fr; gap: 12px; margin-top: 20px; }
-  .home-card { min-height: 228px; padding: 21px; }
   .detail-grid { grid-template-columns: 1fr; }
   .section-heading h2 { font-size: 17px; }
   .form-grid { grid-template-columns: 1fr; }

@@ -4,22 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f8fb">
-  <meta name="description" content="个人工作台：管理工作项目、任务和游戏资料。">
-  <title>我的工作台</title>
+  <meta name="description" content="个人工作台，集中打开你的常用工具。">
+  <title>个人工作台</title>
   <link rel="stylesheet" href="styles.css">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="supabase-config.js"></script>
+  <script defer src="workspace.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
   <main class="auth-screen" id="auth-root" hidden></main>
   <div class="app-shell" id="workspace-shell" hidden>
     <aside class="sidebar">
-      <a class="brand" href="#/home" aria-label="我的工作台，首页">
+      <a class="brand" href="#/home" aria-label="返回个人工作台">
         <span class="brand-mark" aria-hidden="true">
           <svg viewBox="0 0 24 24" fill="none"><path d="M12 3.5v17M3.5 12h17M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
         </span>
-        <span class="brand-copy"><strong>我的工作台</strong><small>PERSONAL WORKSPACE</small></span>
+        <span class="brand-copy"><strong>个人工作台</strong><small>PERSONAL WORKSPACE</small></span>
       </a>
 
       <div class="workspace-card">
@@ -32,7 +33,7 @@
         <p class="nav-label">个人工具</p>
         <a class="nav-link" href="#/home" data-nav="home">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3.5 10 8.5-6.5 8.5 6.5v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19z"/><path d="M9 20.5v-7h6v7"/></svg>
-          <span>首页</span>
+          <span>返回工作台</span>
         </a>
         <p class="nav-label">工作空间</p>
         <a class="nav-link" href="#/overview" data-nav="overview">

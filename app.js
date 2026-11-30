@@ -235,6 +235,7 @@ async function handleSession(session) {
     cloudReady = false;
     loadingUserId = null;
     data = emptyData();
+    if (dialog.open) dialog.close();
     workspaceShell.hidden = true;
     renderAuth("sign-in");
     return;
@@ -365,12 +366,13 @@ function projectProgressText(project) {
 }
 
 function updateShell(page) {
-  const labels = { home: "首页", overview: "工作项目", projects: "我的项目", tasks: "所有任务", games: "游戏开发资料库", collection: "游玩记录", "article-trash": "资料回收站", project: "项目详情" };
+  const labels = { home: "个人工作台", overview: "工作项目", projects: "我的项目", tasks: "所有任务", games: "游戏开发资料库", collection: "游玩记录", "article-trash": "资料回收站", project: "项目详情" };
+  workspaceShell.classList.toggle("launcher-shell", page === "home");
   const active = ["collection", "article-trash"].includes(page) ? "games" : page === "project" ? "projects" : page;
   document.querySelectorAll("[data-nav]").forEach((link) => link.classList.toggle("active", link.dataset.nav === active));
   document.querySelector("#breadcrumb-title").textContent = labels[page] ?? "总览";
   document.querySelector("#nav-task-count").textContent = data.tasks.filter((task) => !task.done).length;
-  document.title = `${labels[page] ?? "总览"} · 我的工作台`;
+  document.title = page === "home" ? labels.home : `${labels[page]} · ${labels.home}`;
 }
 
 function heading(eyebrow, title, description, actions = "") {
@@ -436,21 +438,6 @@ function renderOverview() {
     </section>
     <section><div class="section-heading"><div><h2>项目概览</h2><p>从全局了解每个项目的进展。</p></div><a class="text-link" href="#/projects">查看全部项目</a></div>
       ${cards ? `<div class="project-grid">${cards}</div>` : emptyState("先创建一个项目", "记录目标、截止日期和任务进度。", "create-project", "新建项目")}
-    </section>`;
-}
-
-function renderHome() {
-  const openTasks = data.tasks.filter((task) => !task.done).length;
-  return `${heading("MY PAGE", "你的工具，从这里开始。", "选择一个空间，继续管理工作项目或整理游戏资料。")}
-    <section class="home-grid" aria-label="工具入口">
-      <a class="home-card work-home" href="#/overview">
-        <span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="7" width="17" height="13" rx="2.5"></rect><path d="M8.5 7V5.5A1.5 1.5 0 0 1 10 4h4a1.5 1.5 0 0 1 1.5 1.5V7M3.5 12h17M10 12v2h4v-2"></path></svg></span>
-        <span class="home-card-kicker">PROJECT WORKSPACE</span><strong>工作项目</strong><span class="home-card-description">查看项目进度、跟进任务，并整理会议记录。</span><span class="home-card-meta">${data.projects.length} 个项目 · ${openTasks} 项待办</span>
-      </a>
-      <a class="home-card game-home" href="#/games">
-        <span class="home-card-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h10A3.5 3.5 0 0 1 18.5 8v11H8A3 3 0 0 1 5 16z"></path><path d="M5 16a2.5 2.5 0 0 1 2.5-2.5h11M9 8h6M9 10.5h4"></path></svg></span>
-        <span class="home-card-kicker">GAME DEVELOPMENT WIKI</span><strong>游戏开发资料库</strong><span class="home-card-description">整理世界观、角色、剧情、玩法系统和技术方案。</span><span class="home-card-meta">${data.articles.length} 条资料 · ${data.articleCategories.length} 个分类</span>
-      </a>
     </section>`;
 }
 
@@ -735,6 +722,11 @@ document.addEventListener("click", (event) => {
   if (!button) return;
   const { action, id: recordId = "", projectId = "" } = button.dataset;
   if (action === "auth-switch") renderAuth(button.dataset.mode);
+  else if (action === "add-tool") openToolForm();
+  else if (action === "edit-tool") openToolForm(recordId);
+  else if (action === "manage-tools") openToolManager();
+  else if (action === "remove-tool") removeToolEntry(recordId);
+  else if (action === "toggle-workspace-theme") toggleWorkspaceTheme(button);
   else if (action === "import-data") document.querySelector("#data-import-file").click();
   else if (action === "export-data") exportWorkspace();
   else if (action === "sign-out") void supabaseClient.auth.signOut().then(({ error }) => {
@@ -823,6 +815,7 @@ window.addEventListener("keydown", (event) => {
 
 document.addEventListener("submit", (event) => {
   if (event.target.id === "auth-form") void handleAuthSubmit(event);
+  else if (event.target.id === "tool-entry-form") saveToolEntry(event);
 });
 
 void startApp();
