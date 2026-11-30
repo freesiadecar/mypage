@@ -651,7 +651,7 @@ function articleNavigation(activeView, project) {
 }
 
 function renderGameProjectFolders() {
-  const folderIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8A1.5 1.5 0 0 1 19 18.5H5A1.5 1.5 0 0 1 3.5 17Z"/></svg>';
+  const folderIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8A1.5 1.5 0 0 1 19 18.5H5A1.5 1.5 0 0 1 3.5 17Z"/></svg>';
   const counts = new Map();
   for (const article of data.articles) counts.set(article.gameProjectId, (counts.get(article.gameProjectId) ?? 0) + 1);
   const actions = '<button class="button primary" type="button" data-action="create-game-project">新建游戏项目</button>';

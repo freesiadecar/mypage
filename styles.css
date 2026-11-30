@@ -261,8 +261,8 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
 .library-category-card:hover { border-color: #aeb3db; background: #fafaff; }
 .library-category-card > span { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; }
 .library-category-card p { margin: 8px 0 0; line-height: 1.55; }
-.library-folder { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
-.library-folder svg { width: 24px; height: 24px; color: #565ecb; }
+.library-folder { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.library-folder svg { color: #5f6879; }
 .library-folder small { color: #5f6879; font-size: .8125rem; }
 .library-note { margin: 0 0 24px; padding: 15px 18px; border-left: 3px solid #8a8fdc; border-radius: 0 10px 10px 0; background: #f4f4ff; color: #616a82; }
 .library-overview .library-note { margin: 0; }

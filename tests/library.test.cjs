@@ -77,6 +77,7 @@ test("游戏资料站入口只列出项目，资料和分类在各项目页显�
   vm.runInContext("data.gameProjects.push({ id: 'second', name: '第二款游戏' })", context);
   const directory = context.renderGames("overview");
   assert.match(directory, /新建游戏项目[\s\S]*href="#\/games\/project\/untitled"[\s\S]*href="#\/games\/project\/second"/);
+  assert.match(directory, /<svg width="20" height="20" viewBox=/);
   assert.doesNotMatch(directory, /library-nav|我的收藏|世界观|群岛|第二款游戏[\s\S]*最近更新/);
   const project = context.gameProjectForRoute(["games", "project", "untitled"]);
   const overview = context.renderGames("overview", undefined, project);
