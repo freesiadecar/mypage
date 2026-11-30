@@ -5,11 +5,20 @@ const vm = require("node:vm");
 
 const appSource = readFileSync(`${__dirname}/../app.js`, "utf8");
 
-function loadLibrary() {
-  const elements = new Map();
+function loadLibrary(initialHash = "") {
+  const elements = new Map(["#app", "#entry-dialog", "#auth-root", "#workspace-shell", "#profile-email", "#save-label", ".save-indicator", "#breadcrumb-title", "#nav-task-count"]
+    .map((selector) => [selector, { classList: { toggle() {} } }]));
+  const location = { hash: initialHash, pathname: "/mypage/", search: "" };
   const context = vm.createContext({
-    window: { addEventListener() {} },
-    document: { querySelector: (selector) => elements.get(selector), addEventListener() {} },
+    location,
+    history: { replaceState: (_state, _title, url) => { location.hash = new URL(url, "https://example.test").hash; } },
+    renderHome: () => "我的工具",
+    window: {
+      addEventListener() {},
+      MYPAGE_SUPABASE_CONFIG: { url: "https://example.test", publishableKey: "test" },
+      supabase: { createClient: () => ({ from: () => ({ select() { return this; }, eq() { return this; }, async maybeSingle() { return { data: { data: context.fixture } }; } }) }) }
+    },
+    document: { querySelector: (selector) => elements.get(selector), querySelectorAll: () => [], addEventListener() {} },
     fixture: {
       format: "jieshu-site-json-export",
       structure: { categories: [
@@ -41,6 +50,26 @@ test("界书数据按分类组织，便笺、模板与回收站状态保留", ()
   assert.equal(category.template, "## 核心循环");
   assert.match(context.renderGames("category", category), /data-action="create-article" data-category="system"/);
   assert.match(context.renderArticleTrash(), /废弃资料[\s\S]*完善中/);
+});
+
+test("恢复会话和登录后保留游戏项目列表及项目详情链接", async () => {
+  const session = { user: { id: "test-user" } };
+  const signedIn = loadLibrary("#/games");
+  await signedIn.context.handleSession(session);
+  assert.equal(signedIn.context.location.hash, "#/games");
+  assert.match(signedIn.elements.get("#app").innerHTML, /<h1>游戏项目<\/h1>/);
+
+  const signingIn = loadLibrary("#/games/project/untitled");
+  await signingIn.context.handleSession(null);
+  assert.match(signingIn.elements.get("#auth-root").innerHTML, /登录工作台/);
+  await signingIn.context.handleSession(session);
+  assert.equal(signingIn.context.location.hash, "#/games/project/untitled");
+  assert.match(signingIn.elements.get("#app").innerHTML, /<h1>untitled<\/h1>/);
+
+  const defaultPage = loadLibrary();
+  await defaultPage.context.handleSession(session);
+  assert.equal(defaultPage.context.location.hash, "#/home");
+  assert.equal(defaultPage.elements.get("#app").innerHTML, "我的工具");
 });
 
 test("游戏资料站入口只列出项目，资料和分类在各项目页显示", () => {
