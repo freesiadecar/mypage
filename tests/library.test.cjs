@@ -32,14 +32,27 @@ function loadLibrary() {
 
 test("界书数据按分类组织，便笺、模板与回收站状态保留", () => {
   const { context } = loadLibrary();
-  const overview = context.renderGames("overview");
+  const project = context.gameProjectForRoute(["games", "project", "untitled"]);
+  const overview = context.renderGames("overview", undefined, project);
   assert.match(overview, /我的收藏[\s\S]*故事时间线[\s\S]*回收站/);
   assert.match(overview, /测试设定集[\s\S]*一段便笺/);
-  assert.match(overview, /游戏开发[\s\S]*#\/games\/category\/system[\s\S]*世界设定[\s\S]*#\/games\/category\/world[\s\S]*其他分类/);
+  assert.match(overview, /游戏开发[\s\S]*#\/games\/project\/untitled\/category\/system[\s\S]*世界设定[\s\S]*#\/games\/project\/untitled\/category\/world[\s\S]*其他分类/);
   const category = vm.runInContext("data.articleCategories.find((entry) => entry.id === 'system')", context);
   assert.equal(category.template, "## 核心循环");
   assert.match(context.renderGames("category", category), /data-action="create-article" data-category="system"/);
   assert.match(context.renderArticleTrash(), /废弃资料[\s\S]*完善中/);
+});
+
+test("游戏资料站入口只列出项目，资料和分类在各项目页显示", () => {
+  const { context } = loadLibrary();
+  vm.runInContext("data.gameProjects.push({ id: 'second', name: '第二款游戏' })", context);
+  const directory = context.renderGames("overview");
+  assert.match(directory, /新建游戏项目[\s\S]*href="#\/games\/project\/untitled"[\s\S]*href="#\/games\/project\/second"/);
+  assert.doesNotMatch(directory, /library-nav|我的收藏|世界观|群岛|第二款游戏[\s\S]*最近更新/);
+  const project = context.gameProjectForRoute(["games", "project", "untitled"]);
+  const overview = context.renderGames("overview", undefined, project);
+  assert.match(overview, /href="#\/games">所有游戏项目[\s\S]*世界观[\s\S]*群岛/);
+  assert.doesNotMatch(overview, /data-action="create-game-project"|第二款游戏/);
 });
 
 test("收藏与分类筛选、时间线和正文内链都使用导入条目", () => {

@@ -642,7 +642,7 @@ function showArticle(articleId) {
 function articleNavigation(activeView, project) {
   const base = gameLibraryPath(project);
   const views = Object.entries(ARTICLE_VIEWS).map(([id, name]) =>
-    `<a href="${base}${id === "overview" ? "" : `/${id}`}"${id === activeView ? ' aria-current="page"' : ""}>${name}</a>`
+    `<a href="${base}${id === "overview" ? "" : `/${id}`}"${id === activeView ? ' aria-current="page"' : ""}>${!project && id === "overview" ? "所有游戏项目" : name}</a>`
   ).join("");
   return `<nav class="library-nav" aria-label="资料站导航">${project ? '<a href="#/games">所有游戏项目</a>' : ""}${views}
     <a href="${project ? `${base}/trash` : "#/article-trash"}"${activeView === "trash" ? ' aria-current="page"' : ""}>回收站</a></nav>`;
@@ -652,17 +652,16 @@ function renderGameProjectFolders() {
   const folderIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3.5 7A1.5 1.5 0 0 1 5 5.5h4l2 2h8A1.5 1.5 0 0 1 20.5 9v8A1.5 1.5 0 0 1 19 18.5H5A1.5 1.5 0 0 1 3.5 17Z"/></svg>';
   const counts = new Map();
   for (const article of data.articles) counts.set(article.gameProjectId, (counts.get(article.gameProjectId) ?? 0) + 1);
-  return `<section class="library-group">
-    <div class="library-folder-heading"><h2>游戏项目</h2><button class="button" type="button" data-action="create-game-project">新建游戏项目</button></div>
+  const actions = '<button class="button primary" type="button" data-action="create-game-project">新建游戏项目</button>';
+  return `${heading("界书", "游戏项目", "", actions)}
     <div class="library-categories">${data.gameProjects.map((project) => `<a class="library-category-card library-folder" href="${gameLibraryPath(project)}">
       ${folderIcon}<strong>${escapeHtml(project.name)}</strong><small>${counts.get(project.id) ?? 0} 条</small>
-    </a>`).join("")}</div>
-  </section>`;
+    </a>`).join("")}</div>`;
 }
 
 function renderArticleOverview(project) {
-  const { projectName, subtitle, note } = !project || project.id === DEFAULT_GAME_PROJECT_ID ? data.articleSettings : {};
-  const articles = articlesForGameProject(project?.id);
+  const { projectName, subtitle, note } = project.id === DEFAULT_GAME_PROJECT_ID ? data.articleSettings : {};
+  const articles = articlesForGameProject(project.id);
   const base = gameLibraryPath(project);
   const categories = new Map(data.articleCategories.map((category) => [category.id, category]));
   const counts = new Map();
@@ -683,9 +682,8 @@ function renderArticleOverview(project) {
     </section>`).join("");
   const recent = [...articles].sort((a, b) => (b.updatedAt || b.createdAt).localeCompare(a.updatedAt || a.createdAt)).slice(0, 6);
   return `<div class="library-overview">
-    ${project ? "" : renderGameProjectFolders()}
     <div class="library-intro">
-      <div><h2>${escapeHtml(project ? "项目概览" : projectName || "资料概览")}</h2>${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ""}</div>
+      <div><h2>${escapeHtml(projectName || "项目概览")}</h2>${subtitle ? `<p>${escapeHtml(subtitle)}</p>` : ""}</div>
       <div class="library-totals">${articles.length} 条资料 · ${data.articleCategories.length} 个分类 · ${articles.filter((article) => article.favorite).length} 条收藏</div>
     </div>
     ${note ? `<aside class="library-note"><strong>项目便笺</strong><p>${escapeHtml(note)}</p></aside>` : ""}
@@ -709,10 +707,11 @@ function renderArticleTimeline(project) {
 }
 
 function renderGames(view, category, project) {
+  if (view === "overview" && !project) return renderGameProjectFolders();
   const categoryOptions = data.articleCategories.map((entry) => `<option value="${escapeHtml(entry.id)}" ${articleCategory === entry.id ? "selected" : ""}>${escapeHtml(entry.name)}</option>`).join("");
   const statusOptions = ARTICLE_STATUSES.map((status) => `<option ${articleStatus === status ? "selected" : ""}>${status}</option>`).join("");
-  const secondaryAction = project ? `<button class="button" type="button" data-action="rename-game-project" data-id="${escapeHtml(project.id)}">重命名项目</button>` : '<a class="button" href="#/collection">游玩记录</a>';
-  const headingActions = `${secondaryAction}<button class="button primary" type="button" data-action="create-article" data-category="${escapeHtml(category?.id)}" data-project-id="${escapeHtml(project?.id)}"><span class="icon-plus" aria-hidden="true">＋</span>新建条目</button>`;
+  const renameAction = project ? `<button class="button" type="button" data-action="rename-game-project" data-id="${escapeHtml(project.id)}">重命名项目</button>` : "";
+  const headingActions = `<a class="button" href="#/collection">游玩记录</a>${renameAction}<button class="button primary" type="button" data-action="create-article" data-category="${escapeHtml(category?.id)}" data-project-id="${escapeHtml(project?.id)}"><span class="icon-plus" aria-hidden="true">＋</span>新建条目</button>`;
   const header = heading(project ? "游戏项目" : "界书", project?.name ?? "游戏创作资料站", "", headingActions) + articleNavigation(view, project);
   if (view === "overview") return header + renderArticleOverview(project);
   if (view === "timeline") return header + `<section class="library-group"><h2>故事时间线</h2>${renderArticleTimeline(project)}</section>`;
