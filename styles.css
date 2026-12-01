@@ -110,7 +110,7 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
 .article-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .launcher-shell .sidebar, .launcher-shell .topbar { display: none; }
 .launcher-shell .main-shell { margin-left: 0; }
-.launcher-shell .page-content, .entry-dialog:has(.launcher-dialog) {
+.launcher-shell .page-content {
   color-scheme: light dark;
   --launcher-bg: light-dark(#f7f8fa, #15171b);
   --launcher-surface: light-dark(#fff, #1d2025);
@@ -122,26 +122,22 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
   --launcher-hover: light-dark(#f0f3f8, #252b35);
   color: var(--launcher-ink);
 }
-[data-workspace-theme="light"] :is(.launcher-shell .page-content, .entry-dialog:has(.launcher-dialog)) { color-scheme: light; }
-[data-workspace-theme="dark"] :is(.launcher-shell .page-content, .entry-dialog:has(.launcher-dialog)) { color-scheme: dark; }
+[data-workspace-theme="light"] .launcher-shell .page-content { color-scheme: light; }
+[data-workspace-theme="dark"] .launcher-shell .page-content { color-scheme: dark; }
 .launcher-shell .page-content { display: flex; width: 100%; min-height: 100vh; flex-direction: column; padding: 0; background: var(--launcher-bg); }
 .launcher-width { width: min(calc(100% - clamp(32px, 8vw, 96px)), 1056px); margin-inline: auto; }
 .launcher-header { border-bottom: 1px solid var(--launcher-border); background: var(--launcher-surface); }
-.launcher-header > div, .launcher-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.launcher-header > div { min-height: 68px; }
+.launcher-header > div { display: flex; min-height: 68px; align-items: center; justify-content: space-between; gap: 16px; }
 .launcher-brand, .launcher-actions { display: flex; align-items: center; gap: 10px; }
 .launcher-brand { min-width: 0; }
 .launcher-mark, .home-card-icon { display: grid; flex: 0 0 auto; place-items: center; }
 .launcher-mark { width: 34px; height: 34px; border-radius: 9px; background: var(--launcher-accent); color: var(--launcher-accent-ink); }
 .launcher-mark svg, .launcher-actions svg { width: 18px; height: 18px; }
-.launcher-shell .button, .launcher-dialog .button { min-height: 38px; border-color: var(--launcher-border); background: var(--launcher-surface); color: var(--launcher-ink); font-size: .875rem; transition: none; }
-.launcher-shell .button:hover, .launcher-dialog .button:hover { transform: none; background: var(--launcher-hover); box-shadow: none; }
-.launcher-shell .button.primary, .launcher-dialog .button.primary { border-color: var(--launcher-accent); background: var(--launcher-accent); color: var(--launcher-accent-ink); box-shadow: none; }
-.launcher-shell .button.primary:hover, .launcher-dialog .button.primary:hover { filter: brightness(.92); }
+.launcher-shell .button { min-height: 38px; border-color: var(--launcher-border); background: var(--launcher-surface); color: var(--launcher-ink); font-size: .875rem; transition: none; }
+.launcher-shell .button:hover { transform: none; background: var(--launcher-hover); box-shadow: none; }
 .launcher-shell .launcher-theme { width: 38px; padding: 0; }
 .launcher-body { flex: 1; padding-block: clamp(36px, 7vw, 84px) 56px; }
-.launcher-heading { flex-wrap: wrap; margin-bottom: 34px; }
-.launcher-heading h1 { color: inherit; font-size: clamp(1.75rem, 4vw, 2.5rem); }
+.launcher-heading { margin-bottom: 34px; color: inherit; font-size: clamp(1.75rem, 4vw, 2.5rem); }
 .launcher-groups, .home-grid { display: grid; gap: 18px; }
 .launcher-groups { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; gap: 30px 24px; }
 .launcher-group h2 { margin: 0 0 12px; color: var(--launcher-muted); font-size: .875rem; }
@@ -156,20 +152,6 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
 .home-card-description { margin-top: 6px; color: var(--launcher-muted); font-size: 1rem; line-height: 1.6; }
 .launcher-footer { padding-block: 17px 22px; border-top: 1px solid var(--launcher-border); color: var(--launcher-muted); font-size: .8125rem; }
 .launcher-empty { padding: 22px; border: 1px dashed var(--launcher-border); border-radius: 12px; color: var(--launcher-muted); }
-.entry-dialog:has(.launcher-dialog) { border-color: var(--launcher-border); border-radius: 12px; background: var(--launcher-surface); box-shadow: none; }
-.entry-dialog:has(.launcher-dialog)::backdrop { backdrop-filter: none; }
-.launcher-dialog .dialog-close { background: var(--launcher-hover); color: var(--launcher-ink); }
-.launcher-dialog .form-field :is(label, input, select), .launcher-dialog .launcher-hide { color: var(--launcher-ink); font-size: .875rem; }
-.launcher-dialog .form-field :is(input, select) { border-color: var(--launcher-border); background: var(--launcher-surface); }
-.launcher-hide { display: flex; align-items: center; gap: 6px; margin-top: 16px; }
-.launcher-tool-list { display: grid; margin: 16px 0 0; padding: 0; list-style: none; }
-.launcher-tool-list li { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--launcher-border); }
-.launcher-tool-list li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.launcher-tool-list li > div span { display: block; }
-.launcher-note, .launcher-tool-list li > div span { color: var(--launcher-muted); font-size: .875rem; }
-.launcher-dialog .button.danger, .launcher-error { color: light-dark(#9a3444, #ffacb5); }
-.launcher-error { margin: 10px 0 0; font-size: .875rem; }
-.launcher-error:empty { display: none; }
 .project-card, .game-card { min-width: 0; padding: 19px; border: 1px solid #eceef3; border-radius: 16px; background: #fff; }
 .project-card { position: relative; isolation: isolate; }
 .project-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

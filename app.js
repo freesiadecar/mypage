@@ -1059,10 +1059,6 @@ document.addEventListener("click", (event) => {
   if (!button) return;
   const { action, id: recordId = "", projectId = "" } = button.dataset;
   if (action === "auth-switch") renderAuth(button.dataset.mode);
-  else if (action === "add-tool") openToolForm();
-  else if (action === "edit-tool") openToolForm(recordId);
-  else if (action === "manage-tools") openToolManager();
-  else if (action === "remove-tool") removeToolEntry(recordId);
   else if (action === "toggle-workspace-theme") toggleWorkspaceTheme(button);
   else if (action === "import-data") document.querySelector("#data-import-file").click();
   else if (action === "export-data") exportWorkspace();
@@ -1148,7 +1144,6 @@ window.addEventListener("keydown", (event) => {
 
 document.addEventListener("submit", (event) => {
   if (event.target.id === "auth-form") void handleAuthSubmit(event);
-  else if (event.target.id === "tool-entry-form") saveToolEntry(event);
 });
 
 void startApp();

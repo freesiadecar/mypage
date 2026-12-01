@@ -101,7 +101,7 @@ function renderToolGroups() {
         </a>`).join("")}</div>
     </section>`).join("");
 
-  return groups ? `<div class="launcher-groups">${groups}</div>` : '<p class="launcher-empty">暂无可见的工具。可以添加工具，或在管理入口中恢复隐藏的工具。</p>';
+  return groups ? `<div class="launcher-groups">${groups}</div>` : '<p class="launcher-empty">暂无可见的工具。</p>';
 }
 
 function renderHome() {
@@ -115,90 +115,8 @@ function renderHome() {
     </div>
   </header>
   <div class="launcher-body launcher-width">
-    <div class="launcher-heading">
-      <h1>我的工具</h1>
-      <div class="launcher-actions">
-        <button class="button" type="button" data-action="manage-tools">管理入口</button>
-        <button class="button primary" type="button" data-action="add-tool">${workspaceIcon('<path d="M12 5v14M5 12h14"/>')}添加工具</button>
-      </div>
-    </div>
-    <div id="launcher-tools">${renderToolGroups()}</div>
+    <h1 class="launcher-heading">我的工具</h1>
+    ${renderToolGroups()}
   </div>
   <footer class="launcher-footer launcher-width">Personal Workspace</footer>`;
-}
-
-function showToolDialog(title, content) {
-  dialog.innerHTML = `<div class="dialog-form launcher-dialog">
-    <header class="dialog-header"><h2 id="dialog-title">${title}</h2><button class="dialog-close" type="button" data-action="close-dialog" aria-label="关闭">×</button></header>
-    ${content}<p class="launcher-error" role="alert"></p>
-  </div>`;
-  if (!dialog.open) dialog.showModal();
-  (dialog.querySelector("#field-name") ?? dialog.querySelector(".dialog-close")).focus();
-}
-
-function openToolManager() {
-  const items = registeredTools().map((tool) => `<li>
-    <div><strong>${escapeHtml(tool.name)}</strong><span>${escapeHtml(tool.category)}${tool.hidden ? " · 已隐藏" : ""}</span></div>
-    <button class="button" type="button" data-action="edit-tool" data-id="${escapeHtml(tool.id)}" aria-label="编辑 ${escapeHtml(tool.name)}">编辑</button>
-    <button class="button danger" type="button" data-action="remove-tool" data-id="${escapeHtml(tool.id)}" aria-label="删除 ${escapeHtml(tool.name)} 的入口">删除</button>
-  </li>`).join("");
-  showToolDialog("管理入口", `<p class="launcher-note">入口设置保存在此浏览器。同一分类内按排序值从小到大显示。</p>${items ? `<ul class="launcher-tool-list">${items}</ul>` : "<p>还没有工具。</p>"}`);
-}
-
-function openToolForm(toolId) {
-  const tools = registeredTools();
-  const tool = tools.find((entry) => entry.id === toolId);
-  const order = tool?.order ?? Math.max(0, ...tools.map((entry) => entry.order)) + 10;
-  showToolDialog(tool ? "编辑工具" : "添加工具", `<form id="tool-entry-form" data-id="${escapeHtml(tool?.id)}">
-    <div class="form-grid">
-      ${field("名称", "name", tool?.name, { required: true })}
-      ${field("分类", "category", tool?.category, { required: true, placeholder: "例如：工作、创作" })}
-      ${field("功能介绍", "description", tool?.description, { required: true, full: true })}
-      ${field("访问路径", "path", tool?.path, { required: true, full: true, placeholder: "#/overview 或 https://example.com/" })}
-      ${field("图标", "icon", tool?.icon ?? "grid", { type: "select", choices: Object.entries(toolIcons).map(([key, [label]]) => [key, label]) })}
-      ${field("排序", "order", order, { type: "number", required: true })}
-    </div>
-    <label class="launcher-hide"><input type="checkbox" name="hidden" ${tool?.hidden ? "checked" : ""}> 在工作台隐藏入口</label>
-    <div class="dialog-actions"><button class="button" type="button" data-action="${tool ? "manage-tools" : "close-dialog"}">取消</button><button class="button primary" type="submit">保存</button></div>
-  </form>`);
-}
-
-function writeToolChange(toolId, tool) {
-  try {
-    const changes = new Map(readToolChanges());
-    if (tool === null && !workspaceTools.some((entry) => entry.id === toolId)) changes.delete(toolId);
-    else changes.set(toolId, tool);
-    localStorage.setItem(toolStorageKey(), JSON.stringify(Object.fromEntries(changes)));
-  } catch {
-    dialog.querySelector(".launcher-error").textContent = "无法保存入口设置，请检查浏览器存储。";
-    return false;
-  }
-  app.querySelector("#launcher-tools").innerHTML = renderToolGroups();
-  return true;
-}
-
-function saveToolEntry(event) {
-  event.preventDefault();
-  const form = event.target;
-  const values = new FormData(form);
-  const tool = Object.fromEntries(["name", "category", "description", "path", "icon"].map((key) => [key, String(values.get(key) ?? "").trim()]));
-  tool.order = Number(values.get("order"));
-  tool.hidden = values.has("hidden");
-  const error = dialog.querySelector(".launcher-error");
-  if (!tool.name || !tool.category || !tool.description || !Number.isSafeInteger(tool.order)) {
-    error.textContent = "请输入名称、分类、功能介绍和整数排序值。";
-  } else if (!toolHref(tool.path)) {
-    error.textContent = "请输入站内路径或 HTTP、HTTPS 链接。";
-    form.elements.path.focus();
-  } else if (writeToolChange(form.dataset.id || id(), tool)) {
-    if (form.dataset.id) openToolManager();
-    else dialog.close();
-  }
-}
-
-function removeToolEntry(toolId) {
-  const tool = registeredTools().find((entry) => entry.id === toolId);
-  if (tool && confirm(`从工作台删除「${tool.name}」的入口？工具内的数据会保留。`) && writeToolChange(toolId, null)) {
-    openToolManager();
-  }
 }
