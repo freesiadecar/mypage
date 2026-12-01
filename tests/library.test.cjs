@@ -138,6 +138,9 @@ test("收藏与分类筛选、时间线和正文内链都使用导入条目", ()
   assert.match(content, /<h3>开端<\/h3><ul><li><button[^>]+data-id="mechanic">核心<\/button>/);
   assert.match(content, /&lt;script&gt;/);
   assert.doesNotMatch(content, /<script>/);
+  const preview = context.renderArticleContent(article.content, article.gameProjectId, context.escapeHtml);
+  assert.match(preview, /<li>核心<\/li>/);
+  assert.doesNotMatch(preview, /<button|<script>/);
 });
 
 test("旧备份归入 untitled，重命名和重新读取备份时保留项目归属", () => {

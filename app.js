@@ -591,9 +591,9 @@ function articleReference(reference, fallback = reference, gameProjectId = DEFAU
   return article ? `<button class="article-reference" type="button" data-action="show-article" data-id="${escapeHtml(article.id)}">${escapeHtml(article.title)}</button>` : escapeHtml(fallback);
 }
 
-function renderArticleContent(content, gameProjectId) {
+function renderArticleContent(content, gameProjectId, resolveReference = articleReference) {
   const inline = (line) => line.split(/(\[\[[^\[\]\r\n]+\]\])/g).map((part, index) =>
-    index % 2 ? articleReference(part.slice(2, -2).trim(), part, gameProjectId) : escapeHtml(part)
+    index % 2 ? resolveReference(part.slice(2, -2).trim(), part, gameProjectId) : escapeHtml(part)
   ).join("");
   const blocks = [];
   let type = "";
@@ -890,12 +890,79 @@ function openArticleForm(recordId = "", categoryId = "", gameProjectId = "") {
   const statuses = [...new Set([...ARTICLE_STATUSES, existing?.status || "草稿"])];
   const relations = existing?.relations.map((relation) => data.articles.find((article) => article.id === relation)?.title ?? relation).join(", ") ?? "";
   const initialTemplate = data.articleCategories.find((category) => category.id === initialCategory)?.template ?? "";
-  const fields = `${field("资料标题", "title", existing?.title, { required: true, full: true, placeholder: "例如：核心循环、角色动机" })}${field("分类", "category", initialCategory, { type: "select", choices: categoryChoices, required: true })}${field("状态", "status", existing?.status ?? "草稿", { type: "select", choices: statuses.map((status) => [status, status]) })}${field("一句话摘要", "summary", existing?.summary, { type: "textarea", full: true, placeholder: "列表里显示的简短说明" })}${field("正文（支持 Markdown 和 [[条目名称]] 内链）", "content", existing?.content ?? initialTemplate, { type: "textarea", full: true, placeholder: "## 核心概念\n记录细节、规则和待验证的问题。" })}${field("标签（逗号分隔）", "tags", existing?.tags.join(", "), { full: true, placeholder: "战斗, 核心循环" })}${field("关联条目标题（逗号分隔）", "relations", relations, { full: true, placeholder: "例如：游戏的主要设定, 半人马boss" })}${field("年份 / 时间线", "year", existing?.year, { placeholder: "可不填" })}${field("收藏", "favorite", String(Boolean(existing?.favorite)), { type: "select", choices: [["false", "否"], ["true", "是"]] })}`;
-  dialog.innerHTML = `<form class="dialog-form" id="article-form"><div class="dialog-header"><div><h2 id="dialog-title">${existing ? "编辑开发资料" : "新建开发资料"}</h2><p>内容会同步到云端；保留你原来的分类、正文和标签。</p></div><button class="dialog-close" type="button" data-action="close-dialog" aria-label="关闭">×</button></div><div class="form-grid">${field("游戏项目", "gameProjectId", initialProjectId, { type: "select", choices: projectChoices, required: true, full: true })}${fields}</div><div class="dialog-actions"><button class="button" type="button" data-action="close-dialog">取消</button><button class="button primary" type="submit">保存资料</button></div></form>`;
+  dialog.innerHTML = `<form class="article-editor" id="article-form">
+    <header class="dialog-header article-editor-header">
+      <h2 id="dialog-title">${existing ? "编辑资料" : "新建资料"}</h2>
+      <button class="dialog-close" type="button" data-action="close-dialog" aria-label="关闭">×</button>
+    </header>
+    <div class="article-editor-scroll">
+      <section class="article-editor-main" aria-label="资料内容">
+        ${field("标题", "title", existing?.title, { required: true, placeholder: "输入资料标题" })}
+        <div class="article-editor-toolbar">
+          <small>支持 Markdown 和 [[条目名称]]</small>
+          <button class="button" type="button" id="article-preview-toggle" aria-controls="article-preview">预览</button>
+        </div>
+        <div id="article-write">${field("正文", "content", existing?.content ?? initialTemplate, { type: "textarea", placeholder: "从这里开始写…" })}</div>
+        <div class="article-reader-body article-editor-preview" id="article-preview" aria-label="正文预览" hidden></div>
+      </section>
+      <section class="article-editor-properties" aria-labelledby="article-properties-title">
+        <h3 id="article-properties-title">资料属性</h3>
+        ${field("游戏项目", "gameProjectId", initialProjectId, { type: "select", choices: projectChoices, required: true })}
+        ${field("分类", "category", initialCategory, { type: "select", choices: categoryChoices, required: true })}
+        ${field("状态", "status", existing?.status ?? "草稿", { type: "select", choices: statuses.map((status) => [status, status]) })}
+        <details class="article-editor-extra">
+          <summary>更多属性</summary>
+          ${field("一句话摘要", "summary", existing?.summary, { type: "textarea" })}
+          ${field("标签（逗号分隔）", "tags", existing?.tags.join(", "))}
+          ${field("关联条目（逗号分隔）", "relations", relations)}
+          ${field("年份 / 时间线", "year", existing?.year)}
+          ${field("收藏", "favorite", String(Boolean(existing?.favorite)), { type: "select", choices: [["false", "否"], ["true", "是"]] })}
+        </details>
+      </section>
+    </div>
+    <footer class="dialog-actions article-editor-footer">
+      <span class="article-editor-status" role="status"></span>
+      <button class="button" type="button" data-action="close-dialog">取消</button>
+      <button class="button primary" type="submit">保存资料</button>
+    </footer>
+  </form>`;
   dialog.showModal();
-  dialog.querySelector("#field-category").dataset.currentCategory = initialCategory;
-  dialog.querySelector("#article-form").addEventListener("submit", (event) => {
+  const editor = dialog.querySelector("#article-form");
+  editor.dataset.initial = JSON.stringify([...new FormData(editor)]);
+  const title = editor.elements.title;
+  title.focus();
+  editor.elements.category.dataset.currentCategory = initialCategory;
+  const preview = editor.querySelector("#article-preview");
+  const write = editor.querySelector("#article-write");
+  const toggle = editor.querySelector("#article-preview-toggle");
+  const refreshPreview = () => {
+    if (!preview.hidden) preview.innerHTML = renderArticleContent(editor.elements.content.value, editor.elements.gameProjectId.value, escapeHtml);
+  };
+  toggle.addEventListener("click", () => {
+    preview.hidden = !preview.hidden;
+    write.hidden = !preview.hidden;
+    toggle.textContent = preview.hidden ? "预览" : "返回编辑";
+    refreshPreview();
+  });
+  editor.elements.category.addEventListener("change", (event) => {
+    const category = event.target;
+    const content = editor.elements.content;
+    const previousTemplate = data.articleCategories.find((entry) => entry.id === category.dataset.currentCategory)?.template ?? "";
+    if (!content.value.trim() || content.value === previousTemplate) {
+      content.value = data.articleCategories.find((entry) => entry.id === category.value)?.template ?? "";
+    }
+    category.dataset.currentCategory = category.value;
+    refreshPreview();
+  });
+  editor.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      editor.requestSubmit();
+    }
+  });
+  editor.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (editor.dataset.saving === "true") return;
     const form = new FormData(event.currentTarget);
     const now = new Date().toISOString();
     const values = {
@@ -911,12 +978,43 @@ function openArticleForm(recordId = "", categoryId = "", gameProjectId = "") {
       year: String(form.get("year") ?? "").trim(),
       updatedAt: now
     };
-    if (existing) Object.assign(existing, values);
-    else data.articles.unshift({ id: id(), ...values, example: false, createdAt: now });
-    saveData(existing ? "资料已更新" : "资料已创建");
+    const status = editor.querySelector(".article-editor-status");
+    if (!values.title) {
+      status.textContent = "请输入资料标题。";
+      title.focus();
+      return;
+    }
+    const previous = data.articles;
+    const updated = existing
+      ? previous.map((article) => article.id === existing.id ? { ...article, ...values } : article)
+      : [{ id: id(), ...values, example: false, createdAt: now }, ...previous];
+    data.articles = updated;
+    const submit = editor.querySelector('[type="submit"]');
+    const fields = editor.querySelector(".article-editor-scroll");
+    editor.dataset.saving = "true";
+    submit.disabled = true;
+    fields.inert = true;
+    status.textContent = "正在保存…";
+    const saved = await saveData(existing ? "资料已更新" : "资料已创建");
+    if (!saved && data.articles === updated) data.articles = previous;
+    if (!dialog.open || !dialog.contains(editor)) return;
+    if (!saved) {
+      editor.dataset.saving = "false";
+      submit.disabled = false;
+      fields.inert = false;
+      status.textContent = "云端保存失败，当前修改已保留。请重试。";
+      return;
+    }
     dialog.close();
     render();
   });
+}
+
+function closeEntryDialog() {
+  const editor = dialog.querySelector("#article-form");
+  if (editor?.dataset.saving === "true") return;
+  if (editor && JSON.stringify([...new FormData(editor)]) !== editor.dataset.initial && !confirm("还有未保存的修改，确定关闭？")) return;
+  dialog.close();
 }
 
 function restoreArticle(recordId) {
@@ -1001,7 +1099,7 @@ document.addEventListener("click", (event) => {
   else if (action === "create-meeting") openForm("meeting", "", projectId);
   else if (action === "edit-meeting") openForm("meeting", recordId, projectId);
   else if (action.startsWith("delete-")) removeRecord(action, recordId, projectId);
-  else if (action === "close-dialog") dialog.close();
+  else if (action === "close-dialog") closeEntryDialog();
 });
 
 document.addEventListener("change", (event) => {
@@ -1024,11 +1122,6 @@ document.addEventListener("change", (event) => {
   } else if (target.id === "article-status-filter") {
     articleStatus = target.value;
     drawArticles();
-  } else if (target.id === "field-category") {
-    const content = dialog.querySelector("#field-content");
-    const previous = data.articleCategories.find((category) => category.id === target.dataset.currentCategory)?.template ?? "";
-    if (!content.value.trim() || content.value === previous) content.value = data.articleCategories.find((category) => category.id === target.value)?.template ?? "";
-    target.dataset.currentCategory = target.value;
   }
 });
 
@@ -1048,7 +1141,10 @@ document.addEventListener("input", (event) => {
 
 window.addEventListener("hashchange", render);
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && dialog.open) dialog.close();
+  if (event.key === "Escape" && dialog.open) {
+    event.preventDefault();
+    closeEntryDialog();
+  }
 });
 
 document.addEventListener("submit", (event) => {
