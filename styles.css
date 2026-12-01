@@ -61,7 +61,6 @@ a { color: inherit; }
 .nav-link:hover { background: #f7f7fc; color: #424b60; }
 .nav-link.active { background: var(--purple-soft); color: #535bc8; font-weight: 700; }
 .nav-link svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-.nav-link:first-of-type svg rect { fill: currentColor; stroke: none; }
 .nav-count { margin-left: auto; color: #8f96a6; font-size: 11px; }
 .profile-row { display: flex; align-items: center; gap: 10px; margin-top: auto; padding: 15px 3px 2px; border-top: 1px solid var(--line); }
 .profile-row > span:nth-child(2) { display: grid; gap: 4px; min-width: 0; }
