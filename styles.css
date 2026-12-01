@@ -69,10 +69,7 @@ a { color: inherit; }
 .profile-avatar, .top-avatar { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 12px; background: #f5eee8; color: #a06b4d; font-size: 13px; font-weight: 700; }
 
 .main-shell { min-height: 100vh; margin-left: 250px; }
-.topbar { position: sticky; top: 0; z-index: 1; display: flex; height: 72px; align-items: center; justify-content: space-between; padding: 0 38px; border-bottom: 1px solid var(--line); background: #ffffffed; backdrop-filter: blur(12px); }
-.breadcrumbs { display: flex; align-items: center; gap: 11px; color: #8990a0; font-size: 12px; }
-.breadcrumbs strong { color: #343a4b; font-weight: 680; }
-.crumb-separator { color: #c0c4ce; }
+.topbar { position: sticky; top: 0; z-index: 1; display: flex; height: 72px; align-items: center; justify-content: flex-end; padding: 0 38px; border-bottom: 1px solid var(--line); background: #ffffffed; backdrop-filter: blur(12px); }
 .topbar-right { display: flex; align-items: center; gap: 12px; }
 .topbar-actions { display: flex; align-items: center; gap: 6px; }
 .save-indicator { display: flex; align-items: center; gap: 7px; color: #7b8393; font-size: 11px; }

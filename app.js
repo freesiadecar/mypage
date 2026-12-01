@@ -421,7 +421,6 @@ function updateShell(page) {
     item.hidden = item.dataset.tool !== (libraryPage ? "library" : "work");
   });
   document.querySelectorAll("[data-nav]").forEach((link) => link.classList.toggle("active", link.dataset.nav === active));
-  document.querySelector("#breadcrumb-title").textContent = labels[page] ?? "总览";
   document.querySelector("#nav-task-count").textContent = data.tasks.filter((task) => !task.done).length;
   document.title = page === "home" ? labels.home : `${labels[page]} · ${labels.home}`;
 }

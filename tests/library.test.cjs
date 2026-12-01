@@ -6,7 +6,7 @@ const vm = require("node:vm");
 const appSource = readFileSync(`${__dirname}/../app.js`, "utf8");
 
 function loadLibrary(initialHash = "") {
-  const elements = new Map(["#app", "#entry-dialog", "#auth-root", "#workspace-shell", "#profile-email", "#save-label", ".save-indicator", "#breadcrumb-title", "#nav-task-count"]
+  const elements = new Map(["#app", "#entry-dialog", "#auth-root", "#workspace-shell", "#profile-email", "#save-label", ".save-indicator", "#nav-task-count"]
     .map((selector) => [selector, { classList: { toggle() {} } }]));
   const location = { hash: initialHash, pathname: "/mypage/", search: "" };
   const context = vm.createContext({
