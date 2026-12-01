@@ -182,12 +182,16 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
 .launcher-error { margin: 10px 0 0; font-size: .875rem; }
 .launcher-error:empty { display: none; }
 .project-card, .game-card { min-width: 0; padding: 19px; border: 1px solid #eceef3; border-radius: 16px; background: #fff; }
+.project-card { position: relative; isolation: isolate; }
 .project-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .project-avatar { display: grid; width: 37px; height: 37px; flex: 0 0 auto; place-items: center; border-radius: 12px; color: white; font-size: 14px; font-weight: 700; }
 .card-actions { display: flex; align-items: center; gap: 5px; }
 .card-actions .button { min-height: 29px; }
+.project-card .card-actions { position: relative; z-index: 1; }
 .project-title { display: inline-block; margin: 15px 0 7px; font-size: 16px; font-weight: 720; letter-spacing: -.02em; text-decoration: none; }
+.project-title::after { position: absolute; inset: 0; border-radius: 16px; content: ""; }
 .project-title:hover { color: #565ecb; }
+.project-title:focus-visible::after { outline: 3px solid #b5b8ff; outline-offset: 2px; }
 .project-description { min-height: 39px; margin: 0; color: var(--muted); font-size: 12px; line-height: 1.65; }
 .progress-row { display: flex; justify-content: space-between; margin-top: 17px; color: #747c8c; font-size: 11px; }
 .progress-row strong { color: #656d7d; font-size: 11px; }
