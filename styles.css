@@ -63,7 +63,6 @@ a { color: inherit; }
 .workspace-caret { margin-left: auto; color: #949bad; font-size: 18px; }
 .sidebar-nav { display: grid; gap: 5px; }
 .nav-label { margin: 0 0 7px 11px; color: #8b92a2; font-size: 11px; font-weight: 650; letter-spacing: .02em; }
-.nav-label-library { margin-top: 24px; }
 .nav-link { display: flex; min-height: 42px; align-items: center; gap: 11px; padding: 0 11px; border-radius: 10px; color: #626b7d; font-size: 13px; font-weight: 560; text-decoration: none; transition: background .15s ease, color .15s ease; }
 .nav-link:hover { background: #f7f7fc; color: #424b60; }
 .nav-link.active { background: var(--purple-soft); color: #535bc8; font-weight: 700; }
@@ -118,8 +117,6 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
 .section-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin: 0 0 17px; }
 .section-heading h2 { margin: 0; font-size: 20px; font-weight: 720; letter-spacing: -.03em; }
 .section-heading p { margin: 6px 0 0; color: var(--muted); font-size: 12px; }
-.text-link { color: #6269cf; font-size: 11px; font-weight: 700; text-decoration: none; }
-.text-link:hover { text-decoration: underline; }
 .project-grid, .game-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .article-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .launcher-shell .sidebar, .launcher-shell .topbar { display: none; }
@@ -322,7 +319,6 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
   .brand-mark { width: 32px; height: 32px; }
   .workspace-card, .sidebar-bottom, .nav-label { display: none; }
   .sidebar-nav { display: flex; gap: 5px; margin-top: 13px; overflow-x: auto; }
-  .nav-label-library { display: none; }
   .nav-link { min-height: 36px; flex: 0 0 auto; padding: 0 10px; font-size: 11px; }
   .nav-link svg { width: 15px; height: 15px; }
   .main-shell { margin-left: 0; }

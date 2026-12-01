@@ -413,9 +413,13 @@ function projectProgressText(project) {
 }
 
 function updateShell(page) {
-  const labels = { home: "个人工作台", overview: "工作项目", projects: "我的项目", tasks: "所有任务", games: "游戏创作资料站", collection: "游玩记录", "article-trash": "资料回收站", project: "项目详情" };
+  const labels = { home: "个人工作台", overview: "工作项目", tasks: "所有任务", games: "游戏创作资料站", collection: "游玩记录", "article-trash": "资料回收站", project: "项目详情" };
   workspaceShell.classList.toggle("launcher-shell", page === "home");
-  const active = ["collection", "article-trash"].includes(page) ? "games" : page === "project" ? "projects" : page;
+  const libraryPage = ["games", "collection", "article-trash"].includes(page);
+  const active = libraryPage ? "games" : page === "project" ? "overview" : page;
+  document.querySelectorAll(".sidebar-nav [data-tool]").forEach((item) => {
+    item.hidden = item.dataset.tool !== (libraryPage ? "library" : "work");
+  });
   document.querySelectorAll("[data-nav]").forEach((link) => link.classList.toggle("active", link.dataset.nav === active));
   document.querySelector("#breadcrumb-title").textContent = labels[page] ?? "总览";
   document.querySelector("#nav-task-count").textContent = data.tasks.filter((task) => !task.done).length;
@@ -475,23 +479,17 @@ function renderOverview() {
   const attention = openTasks.filter((task) => task.due && task.due <= today);
   const activeProjects = data.projects.filter((project) => data.tasks.some((task) => task.projectId === project.id && !task.done) || !data.tasks.some((task) => task.projectId === project.id));
   const actions = `<button class="button" type="button" data-action="create-project"><span class="icon-plus" aria-hidden="true">＋</span>新建项目</button><button class="button primary" type="button" data-action="create-task"><span class="icon-plus" aria-hidden="true">＋</span>添加任务</button>`;
-  const cards = data.projects.slice(0, 3).map(projectCard).join("");
-  return `${heading("YOUR WORKSPACE ✦", "把计划，变成进展。", "欢迎回来。这是你今天工作的全景。", actions)}
+  const cards = data.projects.map(projectCard).join("");
+  return `${heading("项目罗盘", "工作项目", "", actions)}
     <section class="stat-grid" aria-label="工作概况">
       <article class="stat-card"><div class="stat-top"><span>进行中的项目</span><span class="stat-icon" aria-hidden="true">▱</span></div><div class="stat-value">${activeProjects.length}<small>个项目</small></div><div class="stat-foot">你的项目进度总览</div></article>
       <article class="stat-card"><div class="stat-top"><span>待完成任务</span><span class="stat-icon" aria-hidden="true">◯</span></div><div class="stat-value">${openTasks.length}<small>项任务</small></div><div class="stat-foot">一步一步向前</div></article>
       <article class="stat-card"><div class="stat-top"><span>已完成任务</span><span class="stat-icon" aria-hidden="true">✓</span></div><div class="stat-value">${doneTasks.length}<small>项任务</small></div><div class="stat-foot">每一步都值得记录</div></article>
       <article class="stat-card attention"><div class="stat-top"><span>需要关注</span><span class="stat-icon" aria-hidden="true">◷</span></div><div class="stat-value">${attention.length}<small>项任务</small></div><div class="stat-foot">已到期且尚未完成</div></article>
     </section>
-    <section><div class="section-heading"><div><h2>项目概览</h2><p>从全局了解每个项目的进展。</p></div><a class="text-link" href="#/projects">查看全部项目</a></div>
+    <section><div class="section-heading"><div><h2>项目概览</h2></div><span class="game-count">${data.projects.length} 个项目</span></div>
       ${cards ? `<div class="project-grid">${cards}</div>` : emptyState("先创建一个项目", "记录目标、截止日期和任务进度。", "create-project", "新建项目")}
     </section>`;
-}
-
-function renderProjects() {
-  const actions = `<button class="button primary" type="button" data-action="create-project"><span class="icon-plus" aria-hidden="true">＋</span>新建项目</button>`;
-  return `${heading("WORKSPACE", "我的项目", "集中管理项目目标、进度和任务。", actions)}
-    ${data.projects.length ? `<div class="project-grid">${data.projects.map(projectCard).join("")}</div>` : emptyState("还没有项目", "创建一个项目后，可以在里面安排任务和记录会议。", "create-project", "新建项目")}`;
 }
 
 function renderTasks() {
@@ -503,7 +501,7 @@ function renderTasks() {
 
 function renderProjectDetail(projectId) {
   const project = data.projects.find((item) => item.id === projectId);
-  if (!project) return `${heading("WORKSPACE", "找不到这个项目", "它可能已被删除或当前浏览器还没有这份数据。", `<a class="button" href="#/projects">返回项目列表</a>`)}${emptyState("没有项目内容", "返回项目列表继续管理。", null, "")}`;
+  if (!project) return `${heading("WORKSPACE", "找不到这个项目", "它可能已被删除或当前浏览器还没有这份数据。", `<a class="button" href="#/overview">返回项目概览</a>`)}${emptyState("没有项目内容", "返回项目概览继续管理。", null, "")}`;
   const tasks = data.tasks.filter((task) => task.projectId === project.id);
   const meetings = Array.isArray(project.meetings) ? project.meetings : [];
   const progress = percent(project);
@@ -740,11 +738,11 @@ function renderArticleTrash() {
 
 function render() {
   const parts = location.hash.replace(/^#\/?/, "").split("/");
-  const page = ["home", "overview", "projects", "tasks", "games", "collection", "article-trash", "project"].includes(parts[0]) ? parts[0] : "home";
+  const route = parts[0] === "projects" ? "overview" : parts[0];
+  const page = ["home", "overview", "tasks", "games", "collection", "article-trash", "project"].includes(route) ? route : "home";
   updateShell(page);
   if (page === "home") app.innerHTML = renderHome();
   else if (page === "overview") app.innerHTML = renderOverview();
-  else if (page === "projects") app.innerHTML = renderProjects();
   else if (page === "tasks") app.innerHTML = renderTasks();
   else if (page === "games") {
     if (articleRoute !== location.hash) {
@@ -955,7 +953,7 @@ function removeRecord(action, recordId, parentId = "") {
     if (project) project.meetings = (project.meetings ?? []).filter((item) => item.id !== recordId);
   }
   saveData("已删除");
-  if (returnToProjects) location.hash = "#/projects";
+  if (returnToProjects) location.hash = "#/overview";
   else render();
 }
 

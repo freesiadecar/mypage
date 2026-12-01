@@ -72,6 +72,29 @@ test("恢复会话和登录后保留游戏项目列表及项目详情链接", as
   assert.equal(defaultPage.elements.get("#app").innerHTML, "我的工具");
 });
 
+test("工作项目概览同页展示全部项目，侧栏只显示当前工具的导航", () => {
+  const { context, elements } = loadLibrary("#/overview");
+  const work = { dataset: { tool: "work" } };
+  const library = { dataset: { tool: "library" } };
+  context.document.querySelectorAll = (selector) => selector === ".sidebar-nav [data-tool]" ? [work, library] : [];
+  vm.runInContext(`data.projects = Array.from({ length: 5 }, (_, i) => ({ id: "work-" + i, name: "项目 " + i }))`, context);
+  context.render();
+  const overview = elements.get("#app").innerHTML;
+  assert.equal((overview.match(/class="project-card"/g) ?? []).length, 5);
+  assert.match(overview, /项目概览[\s\S]*5 个项目[\s\S]*href="#\/project\/work-4"/);
+  assert.equal(work.hidden, false);
+  assert.equal(library.hidden, true);
+
+  context.location.hash = "#/projects";
+  context.render();
+  assert.equal(elements.get("#app").innerHTML, overview);
+
+  context.location.hash = "#/games";
+  context.render();
+  assert.equal(work.hidden, true);
+  assert.equal(library.hidden, false);
+});
+
 test("游戏资料站入口只列出项目，资料和分类在各项目页显示", () => {
   const { context } = loadLibrary();
   vm.runInContext("data.gameProjects.push({ id: 'second', name: '第二款游戏' })", context);
