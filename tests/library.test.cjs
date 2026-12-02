@@ -105,6 +105,36 @@ test("工作项目概览同页展示全部项目，侧栏只显示当前工具�
   assert.equal(library.hidden, false);
 });
 
+test("任务编辑保留完成状态，新建任务归入所选项目", () => {
+  const { context } = loadLibrary();
+  vm.runInContext(`data.projects = [{ id: "p1", name: "项目一" }, { id: "p2", name: "项目二" }];
+    data.tasks = [{ id: "t1", projectId: "p1", title: "原任务", description: "原说明", done: true }];`, context);
+  let layout, submit, pending;
+  const status = {};
+  context.openRecordEditor = (...args) => {
+    layout = args;
+    return { dataset: {}, querySelector: () => status, addEventListener: (_event, handler) => { submit = handler; } };
+  };
+  context.saveRecordEditor = (_editor, collection, records) => { pending = { collection, records }; };
+  context.FormData = class { get(key) { return { title: "任务", projectId: "p2", description: "任务说明", priority: "高" }[key]; } };
+
+  context.openTaskForm("t1");
+  assert.match(layout[3], /任务名称[\s\S]*任务说明[\s\S]*原说明/);
+  assert.match(layout[4], /<option value="p1" selected>/);
+  submit({ preventDefault() {} });
+  assert.equal(pending.collection, "tasks");
+  assert.equal(pending.records[0].id, "t1");
+  assert.equal(pending.records[0].done, true);
+  assert.equal(pending.records[0].projectId, "p2");
+
+  context.openTaskForm("", "p2");
+  assert.match(layout[4], /<option value="p2" selected>/);
+  submit({ preventDefault() {} });
+  assert.equal(pending.records.length, 2);
+  assert.equal(pending.records[1].done, false);
+  assert.equal(pending.records[1].description, "任务说明");
+});
+
 test("游戏资料站入口只列出项目，资料和分类在各项目页显示", () => {
   const { context } = loadLibrary();
   vm.runInContext("data.gameProjects.push({ id: 'second', name: '第二款游戏' })", context);

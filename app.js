@@ -780,21 +780,12 @@ function field(label, name, value = "", options = {}) {
 }
 
 function openForm(kind, recordId = "", parentId = "") {
-  const records = { project: data.projects, task: data.tasks, game: data.games };
+  const records = { project: data.projects, game: data.games };
   const existing = records[kind]?.find((record) => record.id === recordId);
-  if (kind === "task" && !data.projects.length) {
-    showToast("请先创建项目，再添加关联任务。");
-    return;
-  }
   let title = "", fields = "";
   if (kind === "project") {
     title = existing ? "编辑项目" : "新建项目";
     fields = `${field("项目名称", "name", existing?.name, { required: true, full: true, placeholder: "例如：产品改版"})}${field("项目说明", "description", existing?.description, { type: "textarea", full: true, placeholder: "写下项目目标或背景"})}${field("截止日期", "due", existing?.due, { type: "date"})}${field("项目颜色", "color", escapeColor(existing?.color), { type: "color"})}`;
-  } else if (kind === "task") {
-    title = existing ? "编辑任务" : "添加任务";
-    const selected = existing?.projectId ?? parentId;
-    const choices = data.projects.map((project) => [project.id, project.name]);
-    fields = `${field("任务名称", "title", existing?.title, { required: true, full: true, placeholder: "写下要完成的事情"})}${field("所属项目", "projectId", selected, { type: "select", choices, required: true })}${field("截止日期", "due", existing?.due, { type: "date"})}${field("优先级", "priority", existing?.priority ?? "中", { type: "select", choices: [["高", "高"], ["中", "中"], ["低", "低"]]})}${field("任务说明", "description", existing?.description, { type: "textarea", full: true})}`;
   } else if (kind === "game") {
     title = existing ? "编辑游戏资料" : "添加游戏";
     fields = `${field("游戏名称", "title", existing?.title, { required: true, full: true, placeholder: "输入游戏名称"})}${field("游戏平台", "platform", existing?.platform, { placeholder: "例如：PC、Switch"})}${field("游戏类型", "genre", existing?.genre, { placeholder: "例如：动作、策略"})}${field("游玩状态", "status", existing?.status ?? "planned", { type: "select", choices: [["planned", "想玩"], ["playing", "在玩"], ["completed", "已通关"], ["paused", "暂放"]]})}${field("个人评分（1–10）", "rating", existing?.rating ?? "", { type: "number", min: 1, max: 10, placeholder: "可不填"})}${field("资料与笔记", "notes", existing?.notes, { type: "textarea", full: true, placeholder: "记录世界观、角色、攻略或自己的游玩感受"})}`;
@@ -813,10 +804,6 @@ function openForm(kind, recordId = "", parentId = "") {
       const values = { name: String(form.get("name")).trim(), description: String(form.get("description") ?? "").trim(), due: String(form.get("due") ?? ""), color: String(form.get("color") ?? "#5c6ce8") };
       if (existing) Object.assign(existing, values);
       else data.projects.push({ id: id(), ...values, meetings: [] });
-    } else if (kind === "task") {
-      const values = { title: String(form.get("title")).trim(), projectId: String(form.get("projectId")), due: String(form.get("due") ?? ""), priority: String(form.get("priority") ?? "中"), description: String(form.get("description") ?? "").trim() };
-      if (existing) Object.assign(existing, values);
-      else data.tasks.push({ id: id(), ...values, done: false });
     } else if (kind === "game") {
       const ratingValue = String(form.get("rating") ?? "").trim();
       const rating = ratingValue ? Number(ratingValue) : "";
@@ -835,6 +822,38 @@ function openForm(kind, recordId = "", parentId = "") {
     saveData();
     dialog.close();
     render();
+  });
+}
+
+function openTaskForm(recordId, parentId = "") {
+  if (!data.projects.length) {
+    showToast("请先创建项目，再添加关联任务。");
+    return;
+  }
+  const existing = data.tasks.find((task) => task.id === recordId);
+  const editor = openRecordEditor("task-form", existing ? "编辑任务" : "添加任务", "任务属性", `
+    ${field("任务名称", "title", existing?.title, { required: true, placeholder: "写下要完成的事情" })}
+    ${field("任务说明", "description", existing?.description, { type: "textarea" })}`, `
+    ${field("所属项目", "projectId", existing?.projectId ?? parentId, { type: "select", choices: data.projects.map((project) => [project.id, project.name]), required: true })}
+    ${field("截止日期", "due", existing?.due, { type: "date" })}
+    ${field("优先级", "priority", existing?.priority ?? "中", { type: "select", choices: [["高", "高"], ["中", "中"], ["低", "低"]] })}`);
+  editor.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (editor.dataset.saving === "true") return;
+    const form = new FormData(editor);
+    const title = String(form.get("title") ?? "").trim();
+    const projectId = String(form.get("projectId") ?? "");
+    const status = editor.querySelector(".record-editor-status");
+    if (!title || !data.projects.some((project) => project.id === projectId)) {
+      status.textContent = title ? "请选择所属项目。" : "请输入任务名称。";
+      editor.elements[title ? "projectId" : "title"].focus();
+      return;
+    }
+    const values = { title, projectId, due: String(form.get("due") ?? ""), priority: String(form.get("priority") ?? "中"), description: String(form.get("description") ?? "").trim() };
+    const updated = existing
+      ? data.tasks.map((task) => task.id === recordId ? { ...task, ...values } : task)
+      : [...data.tasks, { id: id(), ...values, done: false }];
+    void saveRecordEditor(editor, "tasks", updated, existing ? "任务已更新" : "任务已添加");
   });
 }
 
@@ -879,6 +898,62 @@ function openGameProjectForm(projectId) {
   });
 }
 
+function openRecordEditor(formId, title, propertiesTitle, content, properties, submitLabel = "保存") {
+  dialog.innerHTML = `<form class="record-editor" id="${formId}">
+    <header class="dialog-header record-editor-header">
+      <h2 id="dialog-title">${escapeHtml(title)}</h2>
+      <button class="dialog-close" type="button" data-action="close-dialog" aria-label="关闭">×</button>
+    </header>
+    <div class="record-editor-scroll">
+      <section class="record-editor-main" aria-label="编辑内容">${content}</section>
+      <section class="record-editor-properties" aria-labelledby="record-properties-title">
+        <h3 id="record-properties-title">${escapeHtml(propertiesTitle)}</h3>
+        ${properties}
+      </section>
+    </div>
+    <footer class="dialog-actions record-editor-footer">
+      <span class="record-editor-status" role="status"></span>
+      <button class="button" type="button" data-action="close-dialog">取消</button>
+      <button class="button primary" type="submit">${escapeHtml(submitLabel)}</button>
+    </footer>
+  </form>`;
+  dialog.showModal();
+  const editor = dialog.querySelector(".record-editor");
+  editor.dataset.initial = JSON.stringify([...new FormData(editor)]);
+  editor.elements.title.focus();
+  editor.addEventListener("keydown", (event) => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      editor.requestSubmit();
+    }
+  });
+  return editor;
+}
+
+async function saveRecordEditor(editor, collection, updated, message) {
+  const previous = data[collection];
+  data[collection] = updated;
+  const submit = editor.querySelector('[type="submit"]');
+  const fields = editor.querySelector(".record-editor-scroll");
+  const status = editor.querySelector(".record-editor-status");
+  editor.dataset.saving = "true";
+  submit.disabled = true;
+  fields.inert = true;
+  status.textContent = "正在保存…";
+  const saved = await saveData(message);
+  if (!saved && data[collection] === updated) data[collection] = previous;
+  if (!dialog.open || !dialog.contains(editor)) return;
+  if (!saved) {
+    editor.dataset.saving = "false";
+    submit.disabled = false;
+    fields.inert = false;
+    status.textContent = "云端保存失败，当前修改已保留。请重试。";
+    return;
+  }
+  dialog.close();
+  render();
+}
+
 function openArticleForm(recordId = "", categoryId = "", gameProjectId = "") {
   const existing = data.articles.find((article) => article.id === recordId);
   const initialProjectId = existing?.gameProjectId || gameProjectId || data.gameProjects[0].id;
@@ -889,13 +964,7 @@ function openArticleForm(recordId = "", categoryId = "", gameProjectId = "") {
   const statuses = [...new Set([...ARTICLE_STATUSES, existing?.status || "草稿"])];
   const relations = existing?.relations.map((relation) => data.articles.find((article) => article.id === relation)?.title ?? relation).join(", ") ?? "";
   const initialTemplate = data.articleCategories.find((category) => category.id === initialCategory)?.template ?? "";
-  dialog.innerHTML = `<form class="article-editor" id="article-form">
-    <header class="dialog-header article-editor-header">
-      <h2 id="dialog-title">${existing ? "编辑资料" : "新建资料"}</h2>
-      <button class="dialog-close" type="button" data-action="close-dialog" aria-label="关闭">×</button>
-    </header>
-    <div class="article-editor-scroll">
-      <section class="article-editor-main" aria-label="资料内容">
+  const editor = openRecordEditor("article-form", existing ? "编辑资料" : "新建资料", "资料属性", `
         ${field("标题", "title", existing?.title, { required: true, placeholder: "输入资料标题" })}
         <div class="article-editor-toolbar">
           <small>支持 Markdown 和 [[条目名称]]</small>
@@ -903,9 +972,7 @@ function openArticleForm(recordId = "", categoryId = "", gameProjectId = "") {
         </div>
         <div id="article-write">${field("正文", "content", existing?.content ?? initialTemplate, { type: "textarea", placeholder: "从这里开始写…" })}</div>
         <div class="article-reader-body article-editor-preview" id="article-preview" aria-label="正文预览" hidden></div>
-      </section>
-      <section class="article-editor-properties" aria-labelledby="article-properties-title">
-        <h3 id="article-properties-title">资料属性</h3>
+  `, `
         ${field("游戏项目", "gameProjectId", initialProjectId, { type: "select", choices: projectChoices, required: true })}
         ${field("分类", "category", initialCategory, { type: "select", choices: categoryChoices, required: true })}
         ${field("状态", "status", existing?.status ?? "草稿", { type: "select", choices: statuses.map((status) => [status, status]) })}
@@ -917,19 +984,7 @@ function openArticleForm(recordId = "", categoryId = "", gameProjectId = "") {
           ${field("年份 / 时间线", "year", existing?.year)}
           ${field("收藏", "favorite", String(Boolean(existing?.favorite)), { type: "select", choices: [["false", "否"], ["true", "是"]] })}
         </details>
-      </section>
-    </div>
-    <footer class="dialog-actions article-editor-footer">
-      <span class="article-editor-status" role="status"></span>
-      <button class="button" type="button" data-action="close-dialog">取消</button>
-      <button class="button primary" type="submit">保存资料</button>
-    </footer>
-  </form>`;
-  dialog.showModal();
-  const editor = dialog.querySelector("#article-form");
-  editor.dataset.initial = JSON.stringify([...new FormData(editor)]);
-  const title = editor.elements.title;
-  title.focus();
+  `, "保存资料");
   editor.elements.category.dataset.currentCategory = initialCategory;
   const preview = editor.querySelector("#article-preview");
   const write = editor.querySelector("#article-write");
@@ -953,13 +1008,7 @@ function openArticleForm(recordId = "", categoryId = "", gameProjectId = "") {
     category.dataset.currentCategory = category.value;
     refreshPreview();
   });
-  editor.addEventListener("keydown", (event) => {
-    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
-      event.preventDefault();
-      editor.requestSubmit();
-    }
-  });
-  editor.addEventListener("submit", async (event) => {
+  editor.addEventListener("submit", (event) => {
     event.preventDefault();
     if (editor.dataset.saving === "true") return;
     const form = new FormData(event.currentTarget);
@@ -977,40 +1026,21 @@ function openArticleForm(recordId = "", categoryId = "", gameProjectId = "") {
       year: String(form.get("year") ?? "").trim(),
       updatedAt: now
     };
-    const status = editor.querySelector(".article-editor-status");
+    const status = editor.querySelector(".record-editor-status");
     if (!values.title) {
       status.textContent = "请输入资料标题。";
-      title.focus();
+      editor.elements.title.focus();
       return;
     }
-    const previous = data.articles;
     const updated = existing
-      ? previous.map((article) => article.id === existing.id ? { ...article, ...values } : article)
-      : [{ id: id(), ...values, example: false, createdAt: now }, ...previous];
-    data.articles = updated;
-    const submit = editor.querySelector('[type="submit"]');
-    const fields = editor.querySelector(".article-editor-scroll");
-    editor.dataset.saving = "true";
-    submit.disabled = true;
-    fields.inert = true;
-    status.textContent = "正在保存…";
-    const saved = await saveData(existing ? "资料已更新" : "资料已创建");
-    if (!saved && data.articles === updated) data.articles = previous;
-    if (!dialog.open || !dialog.contains(editor)) return;
-    if (!saved) {
-      editor.dataset.saving = "false";
-      submit.disabled = false;
-      fields.inert = false;
-      status.textContent = "云端保存失败，当前修改已保留。请重试。";
-      return;
-    }
-    dialog.close();
-    render();
+      ? data.articles.map((article) => article.id === existing.id ? { ...article, ...values } : article)
+      : [{ id: id(), ...values, example: false, createdAt: now }, ...data.articles];
+    void saveRecordEditor(editor, "articles", updated, existing ? "资料已更新" : "资料已创建");
   });
 }
 
 function closeEntryDialog() {
-  const editor = dialog.querySelector("#article-form");
+  const editor = dialog.querySelector(".record-editor");
   if (editor?.dataset.saving === "true") return;
   if (editor && JSON.stringify([...new FormData(editor)]) !== editor.dataset.initial && !confirm("还有未保存的修改，确定关闭？")) return;
   dialog.close();
@@ -1086,9 +1116,9 @@ document.addEventListener("click", (event) => {
   else if (action === "edit-project") openForm("project", recordId);
   else if (action === "create-task") {
     const parts = location.hash.replace(/^#\/?/, "").split("/");
-    openForm("task", "", projectId || (parts[0] === "project" ? decodeURIComponent(parts[1] ?? "") : ""));
+    openTaskForm("", projectId || (parts[0] === "project" ? decodeURIComponent(parts[1] ?? "") : ""));
   }
-  else if (action === "edit-task") openForm("task", recordId);
+  else if (action === "edit-task") openTaskForm(recordId);
   else if (action === "create-game") openForm("game");
   else if (action === "edit-game") openForm("game", recordId);
   else if (action === "create-meeting") openForm("meeting", "", projectId);
