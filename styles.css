@@ -276,6 +276,8 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
 .form-field label { color: #50586a; font-size: 11px; font-weight: 680; }
 .form-field input, .form-field select, .form-field textarea { width: 100%; min-height: 39px; padding: 9px 10px; border: 1px solid #e4e6ed; border-radius: 8px; background: #fff; color: #333b4e; font-size: 12px; }
 .form-field textarea { min-height: 88px; resize: vertical; line-height: 1.65; }
+.entry-dialog:has(#field-nextSteps) { width: min(800px, calc(100% - 28px)); }
+.entry-dialog:has(#field-nextSteps) textarea { min-height: 150px; }
 .form-field input[type="color"] { height: 39px; padding: 4px; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 21px; }
 .entry-dialog:has(.record-editor) { width: min(1020px, calc(100% - 32px)); height: min(850px, calc(100dvh - 48px)); max-width: none; max-height: none; overflow: hidden; }
