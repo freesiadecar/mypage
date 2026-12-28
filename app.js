@@ -24,6 +24,7 @@ let cloudReady = false;
 let loadingUserId = null;
 let authRun = 0;
 let saveQueue = Promise.resolve();
+let workspaceVersion = null;
 
 function emptyData() {
   return {
@@ -188,14 +189,25 @@ function saveData(message = "已同步到云端") {
   }
   const snapshot = JSON.parse(JSON.stringify(data));
   const userId = currentUser.id;
+  const run = authRun;
   const queuedSave = saveQueue.then(async () => {
+    if (run !== authRun) return false;
     setSaveStatus("正在同步…", "saving");
-    const { error } = await supabaseClient.from(WORKSPACE_TABLE).upsert({
-      user_id: userId,
-      data: snapshot,
-      updated_at: new Date().toISOString()
-    }, { onConflict: "user_id" });
+    const table = supabaseClient.from(WORKSPACE_TABLE);
+    const previousTime = workspaceVersion ? Date.parse(workspaceVersion) : 0;
+    const updated_at = new Date(Math.max(Date.now(), previousTime + 1)).toISOString();
+    const write = workspaceVersion === null
+      ? table.insert({ user_id: userId, data: snapshot, updated_at })
+      : table.update({ data: snapshot, updated_at }).eq("user_id", userId).eq("updated_at", workspaceVersion);
+    const { data: row, error } = await write.select("updated_at").maybeSingle();
+    if (run !== authRun) return false;
     if (error) throw error;
+    if (!row) {
+      setSaveStatus("版本冲突，未保存", "failed");
+      showToast("其他页面已更新工作台。请先复制未保存的内容，再刷新页面。");
+      return false;
+    }
+    workspaceVersion = row.updated_at;
     setSaveStatus("云端已同步");
     showToast(message);
     return true;
@@ -275,7 +287,7 @@ async function handleSession(session) {
   currentUser = user;
   cloudReady = false;
   renderAuth("loading", "正在读取你的云端数据…");
-  const { data: row, error } = await supabaseClient.from(WORKSPACE_TABLE).select("data").eq("user_id", user.id).maybeSingle();
+  const { data: row, error } = await supabaseClient.from(WORKSPACE_TABLE).select("data,updated_at").eq("user_id", user.id).maybeSingle();
   if (run !== authRun) {
     if (loadingUserId === user.id) loadingUserId = null;
     return;
@@ -301,6 +313,7 @@ async function handleSession(session) {
     migrateLegacy = !!legacy && hasRecords(legacy) && confirm("检测到这个浏览器里有旧版本地数据。要把它上传到当前账号的云端空间吗？");
     data = migrateLegacy ? legacy : emptyData();
   }
+  workspaceVersion = row?.updated_at ?? null;
   cloudReady = true;
   loadingUserId = null;
   document.querySelector("#profile-email").textContent = user.email || "我的云端空间";

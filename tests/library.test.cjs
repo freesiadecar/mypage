@@ -39,6 +39,39 @@ function loadLibrary(initialHash = "") {
   return { context, elements };
 }
 
+test("旧标签页保存任务不会覆盖另一页的笔记，连续保存使用最新版本", async () => {
+  let row = null;
+  async function openTab() {
+    const { context } = loadLibrary("#/notes");
+    context.showToast = () => {};
+    context.table = () => ({
+      select() { return this; },
+      eq(key, value) { if (key === "updated_at") this.expected = value; return this; },
+      update(value) { this.change = value; return this; },
+      insert(value) { assert.equal(row, null); this.change = value; return this; },
+      async maybeSingle() {
+        if (this.change) {
+          if (row && row.updated_at !== this.expected) return { data: null };
+          row = structuredClone(this.change);
+        }
+        return { data: structuredClone(row) };
+      }
+    });
+    vm.runInContext("supabaseClient.from = table", context);
+    await context.handleSession({ user: { id: "demo" } });
+    return context;
+  }
+  const first = await openTab();
+  const stale = await openTab();
+  vm.runInContext('data.notes.push({ id: "n", content: "内容" })', first);
+  assert.equal(await first.saveData(), true);
+  assert.equal(await first.saveData(), true);
+  vm.runInContext('data.tasks.push({ id: "t" })', stale);
+  assert.equal(await stale.saveData(), false);
+  assert.equal(row.data.notes[0].content, "内容");
+  assert.equal(row.data.tasks.length, 0);
+});
+
 test("旧工作台默认没有笔记，笔记重新加载后保留换行并安全显示", () => {
   const { context, elements } = loadLibrary("#/notes");
   context.render();
