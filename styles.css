@@ -148,6 +148,10 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
 .home-card-icon { width: 41px; height: 41px; margin-bottom: 14px; border-radius: 9px; background: var(--launcher-hover); color: var(--launcher-accent); }
 .home-card-icon[data-icon="book"] { background: light-dark(#edf3ef, #293834); color: light-dark(#3f6354, #aed0c0); }
 .home-card-icon svg { width: 22px; height: 22px; }
+.home-card-icon[data-icon="notebook"] { background: light-dark(#fff3d9, #433726); color: light-dark(#96621b, #f5cf8c); }
+.note-title { padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.note-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+#note-editor .record-editor-scroll { grid-template-columns: 1fr; }
 .home-card > strong { font-size: 1.125rem; }
 .home-card-description { margin-top: 6px; color: var(--launcher-muted); font-size: 1rem; line-height: 1.6; }
 .launcher-footer { padding-block: 17px 22px; border-top: 1px solid var(--launcher-border); color: var(--launcher-muted); font-size: .8125rem; }

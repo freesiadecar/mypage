@@ -20,10 +20,11 @@ function loadWorkspace() {
   return { context, storage };
 }
 
-test("default entries keep both existing routes and reject unsafe destinations", () => {
+test("default entries link to projects, notes and games and reject unsafe destinations", () => {
   const { context } = loadWorkspace();
   const home = context.renderHome();
   assert.match(home, /href="#\/overview"[\s\S]*项目罗盘/);
+  assert.match(home, /<h2>日常<\/h2>\s*<div class="home-grid">\s*<a class="home-card" href="#\/notes">[\s\S]*记事本/);
   assert.match(home, /href="#\/games"[\s\S]*游戏创作资料站/);
   assert.doesNotMatch(home, /管理入口|添加工具/);
   assert.equal(context.toolHref("notes.html"), "https://example.test/mypage/notes.html");

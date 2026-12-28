@@ -39,6 +39,19 @@ function loadLibrary(initialHash = "") {
   return { context, elements };
 }
 
+test("旧工作台默认没有笔记，笔记重新加载后保留换行并安全显示", () => {
+  const { context, elements } = loadLibrary("#/notes");
+  context.render();
+  assert.match(elements.get("#app").innerHTML, /还没有笔记/);
+  const note = { id: "n1", title: "", content: "<标题>\n正文 & 内容", date: "2026-12-28" };
+  context.fixture = { projects: [], tasks: [], notes: [note] };
+  vm.runInContext("data = normalizeWorkspace(fixture)", context);
+  assert.equal(vm.runInContext("hasRecords(data)", context), true);
+  assert.equal(vm.runInContext("data.notes[0].content", context), note.content);
+  context.render();
+  assert.match(elements.get("#app").innerHTML, /&lt;标题&gt;[\s\S]*正文 &amp; 内容/);
+});
+
 test("界书数据按分类组织，便笺、模板与回收站状态保留", () => {
   const { context } = loadLibrary();
   const project = context.gameProjectForRoute(["games", "project", "untitled"]);

@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#f7f8fb">
   <meta name="description" content="个人工作台，集中打开你的常用工具。">
   <title>个人工作台</title>
-  <link rel="stylesheet" href="styles.css?v=20261228">
+  <link rel="stylesheet" href="styles.css?v=20261228.2">
   <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script defer src="supabase-config.js"></script>
-  <script defer src="workspace.js?v=20261201.7"></script>
-  <script defer src="app.js?v=20261228"></script>
+  <script defer src="workspace.js?v=20261228.2"></script>
+  <script defer src="app.js?v=20261228.2"></script>
 </head>
 <body>
   <main class="auth-screen" id="auth-root" hidden></main>
@@ -33,6 +33,11 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 6 1.5 1.5L9 5M12 7h7M5 12l1.5 1.5L9 11M12 13h7M5 18l1.5 1.5L9 17M12 19h7"/></svg>
           <span>所有任务</span>
           <span class="nav-count" id="nav-task-count">0</span>
+        </a>
+        <p class="nav-label" data-tool="notes">日常</p>
+        <a class="nav-link" href="#/notes" data-nav="notes" data-tool="notes">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="4" width="15" height="17" rx="2"/><path d="M3 8h4m-4 5h4m-4 4h4m4-8h5m-5 4h4"/></svg>
+          <span>记事本</span>
         </a>
         <p class="nav-label" data-tool="library">资料库</p>
         <a class="nav-link" href="#/games" data-nav="games" data-tool="library">

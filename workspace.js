@@ -9,6 +9,15 @@ const workspaceTools = [
     order: 10
   },
   {
+    id: "workspace-notebook",
+    name: "记事本",
+    description: "随手记下想法、待办和生活点滴。",
+    category: "日常",
+    icon: "notebook",
+    path: "#/notes",
+    order: 30
+  },
+  {
     id: "game-creation-library",
     name: "游戏创作资料站",
     description: "收集游戏灵感，整理世界观、角色、装备、玩法和开发资料。",
@@ -20,6 +29,7 @@ const workspaceTools = [
 ];
 
 const toolIcons = {
+  notebook: ["记事本", '<rect x="5" y="4" width="15" height="17" rx="2"/><path d="M3 8h4m-4 5h4m-4 4h4m4-8h5m-5 4h4"/>'],
   compass: ["罗盘", '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'],
   book: ["书本", '<path d="M5 4h12.5A1.5 1.5 0 0 1 19 5.5V20H7.5A2.5 2.5 0 0 1 5 17.5zM5 17.5A2.5 2.5 0 0 1 7.5 15H19M9 8h6m-6 3h4"/>'],
   grid: ["方格", '<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>'],

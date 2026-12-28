@@ -26,7 +26,7 @@ let saveQueue = Promise.resolve();
 
 function emptyData() {
   return {
-    projects: [], tasks: [], games: [], gameProjects: [{ id: DEFAULT_GAME_PROJECT_ID, name: "untitled" }],
+    projects: [], tasks: [], notes: [], games: [], gameProjects: [{ id: DEFAULT_GAME_PROJECT_ID, name: "untitled" }],
     articles: [], articleTrash: [], articleCategories: [
       ["world", "世界观"], ["character", "角色档案"], ["place", "地点与地图"], ["faction", "组织与势力"],
       ["item", "物品"], ["equipment", "装备"], ["story", "剧情与任务"], ["system", "玩法设计"],
@@ -124,8 +124,14 @@ function normalizeWorkspace(value) {
   for (const article of [...articles, ...articleTrash]) {
     if (!gameProjects.has(article.gameProjectId)) article.gameProjectId = gameProjects.keys().next().value;
   }
+  const notes = new Map();
+  for (const note of Array.isArray(value.notes) ? value.notes : []) {
+    if (typeof note?.content !== "string" || !note.content.trim()) continue;
+    const key = typeof note.id === "string" && note.id && !notes.has(note.id) ? note.id : id();
+    notes.set(key, { id: key, title: String(note.title ?? ""), content: note.content, date: String(note.date ?? "") });
+  }
   return {
-    projects, tasks, games,
+    projects, tasks, games, notes: [...notes.values()],
     gameProjects: [...gameProjects.values()], articles, articleTrash,
     articleCategories: Array.isArray(value.articleCategories) ? value.articleCategories : defaults.articleCategories,
     articleSettings: value.articleSettings && typeof value.articleSettings === "object" ? value.articleSettings : {}
@@ -142,7 +148,7 @@ function readLegacyData() {
 }
 
 function hasRecords(value) {
-  return value.projects.length + value.tasks.length + value.games.length + value.articles.length + value.articleTrash.length > 0 ||
+  return value.projects.length + value.tasks.length + value.notes.length + value.games.length + value.articles.length + value.articleTrash.length > 0 ||
     value.gameProjects.some((project) => project.id !== DEFAULT_GAME_PROJECT_ID || project.name !== "untitled");
 }
 
@@ -364,12 +370,13 @@ async function importWorkspaceFile(file) {
     const merged = isJieshuExport ? mergeJieshuArticles(data, imported, gameProject.id) : null;
     const message = isJieshuExport
       ? `将向「${gameProject.name}」添加 ${merged.articles.length - data.articles.length} 条资料和 ${merged.articleTrash.length - data.articleTrash.length} 条回收站记录，已存在的条目会保留。继续吗？`
-      : "导入会替换文件中包含的项目、任务和资料；文件未包含的资料会保留。继续吗？";
+      : "导入会替换文件中包含的项目、任务、笔记和资料。文件未包含的笔记和资料会保留。继续吗？";
     if (!confirm(message)) return;
     const previous = data;
     if (isJieshuExport) data = merged;
     else {
       if (!Array.isArray(source.games)) imported.games = data.games;
+      if (!Array.isArray(source.notes)) imported.notes = data.notes;
       if (!Array.isArray(source.gameProjects)) {
         imported.gameProjects = data.gameProjects;
         for (const article of [...imported.articles, ...imported.articleTrash]) article.gameProjectId = data.gameProjects[0].id;
@@ -413,12 +420,13 @@ function projectProgressText(project) {
 }
 
 function updateShell(page) {
-  const labels = { home: "个人工作台", overview: "工作项目", tasks: "所有任务", games: "游戏创作资料站", collection: "游玩记录", "article-trash": "资料回收站", project: "项目详情" };
+  const labels = { home: "个人工作台", overview: "工作项目", tasks: "所有任务", notes: "记事本", games: "游戏创作资料站", collection: "游玩记录", "article-trash": "资料回收站", project: "项目详情" };
   workspaceShell.classList.toggle("launcher-shell", page === "home");
   const libraryPage = ["games", "collection", "article-trash"].includes(page);
   const active = libraryPage ? "games" : page === "project" ? "overview" : page;
+  const tool = libraryPage ? "library" : page === "notes" ? "notes" : "work";
   document.querySelectorAll(".sidebar-nav [data-tool]").forEach((item) => {
-    item.hidden = item.dataset.tool !== (libraryPage ? "library" : "work");
+    item.hidden = item.dataset.tool !== tool;
   });
   document.querySelectorAll("[data-nav]").forEach((link) => link.classList.toggle("active", link.dataset.nav === active));
   document.querySelector("#nav-task-count").textContent = data.tasks.filter((task) => !task.done).length;
@@ -735,14 +743,33 @@ function renderArticleTrash() {
   return heading("界书", "资料回收站", "已删除的资料可以恢复到资料站。") + articleNavigation("trash") + renderArticleTrashList();
 }
 
+function renderNotes() {
+  const header = heading("WORKSPACE", "记事本", `${data.notes.length} 篇笔记，最近编辑的排在前面。`,
+    '<button class="button primary" type="button" data-action="create-note">＋ 新建笔记</button>');
+  if (!data.notes.length) return header + emptyState("还没有笔记", "点击「新建笔记」，写下第一个想法。");
+  return header + `<div class="project-grid">${data.notes.map((note) => {
+    const text = note.content.trim();
+    const title = note.title || [...text.slice(0, 64).split("\n")[0]].slice(0, 32).join("");
+    const preview = note.title ? text : text.slice(title.length).trimStart();
+    return `<article class="project-card">
+      <div class="project-card-top"><span class="meeting-date">${note.date ? escapeHtml(formatDate(note.date)) : ""}</span>
+        <div class="card-actions"><button class="button small danger" type="button" data-action="delete-note" data-id="${escapeHtml(note.id)}" aria-label="删除笔记 ${escapeHtml(title)}">删除</button></div>
+      </div>
+      <button class="project-title note-title" type="button" data-action="edit-note" data-id="${escapeHtml(note.id)}">${escapeHtml(title)}</button>
+      <p class="project-description note-preview">${escapeHtml(preview.slice(0, 500))}</p>
+    </article>`;
+  }).join("")}</div>`;
+}
+
 function render() {
   const parts = location.hash.replace(/^#\/?/, "").split("/");
   const route = parts[0] === "projects" ? "overview" : parts[0];
-  const page = ["home", "overview", "tasks", "games", "collection", "article-trash", "project"].includes(route) ? route : "home";
+  const page = ["home", "overview", "tasks", "notes", "games", "collection", "article-trash", "project"].includes(route) ? route : "home";
   updateShell(page);
   if (page === "home") app.innerHTML = renderHome();
   else if (page === "overview") app.innerHTML = renderOverview();
   else if (page === "tasks") app.innerHTML = renderTasks();
+  else if (page === "notes") app.innerHTML = renderNotes();
   else if (page === "games") {
     if (articleRoute !== location.hash) {
       articleRoute = location.hash;
@@ -906,10 +933,10 @@ function openRecordEditor(formId, title, propertiesTitle, content, properties, s
     </header>
     <div class="record-editor-scroll">
       <section class="record-editor-main" aria-label="编辑内容">${content}</section>
-      <section class="record-editor-properties" aria-labelledby="record-properties-title">
+      ${propertiesTitle ? `<section class="record-editor-properties" aria-labelledby="record-properties-title">
         <h3 id="record-properties-title">${escapeHtml(propertiesTitle)}</h3>
         ${properties}
-      </section>
+      </section>` : ""}
     </div>
     <footer class="dialog-actions record-editor-footer">
       <span class="record-editor-status" role="status"></span>
@@ -952,6 +979,24 @@ async function saveRecordEditor(editor, collection, updated, message) {
   }
   dialog.close();
   render();
+}
+
+function openNoteForm(recordId) {
+  const existing = data.notes.find((note) => note.id === recordId);
+  const editor = openRecordEditor("note-editor", existing ? "编辑笔记" : "新建笔记", "",
+    field("标题", "title", existing?.title, { placeholder: "选填，留空使用正文首行" }) +
+    field("正文", "content", "\n" + (existing?.content ?? ""), { type: "textarea", required: true, placeholder: "写点什么…" }));
+  editor.elements.content.focus();
+  editor.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const content = editor.elements.content.value;
+    if (!content.trim()) {
+      editor.querySelector(".record-editor-status").textContent = "请填写笔记正文。";
+      return;
+    }
+    const note = { id: existing?.id ?? id(), title: editor.elements.title.value.trim(), content, date: localDateString() };
+    void saveRecordEditor(editor, "notes", [note, ...data.notes.filter((item) => item !== existing)], "笔记已保存");
+  });
 }
 
 function openArticleForm(recordId = "", categoryId = "", gameProjectId = "") {
@@ -1064,6 +1109,10 @@ function removeRecord(action, recordId, parentId = "") {
     if (!project || !confirm(`删除“${project.name}”及其任务和会议记录？`)) return;
     data.projects = data.projects.filter((item) => item.id !== recordId);
     data.tasks = data.tasks.filter((item) => item.projectId !== recordId);
+  } else if (action === "delete-note") {
+    const note = data.notes.find((item) => item.id === recordId);
+    if (!note || !confirm(`删除笔记「${note.title || note.content.trim().slice(0, 32)}」？删除后无法恢复。`)) return;
+    data.notes = data.notes.filter((item) => item !== note);
   } else if (action === "delete-task") {
     data.tasks = data.tasks.filter((item) => item.id !== recordId);
   } else if (action === "delete-game") {
@@ -1096,6 +1145,7 @@ document.addEventListener("click", (event) => {
     if (error) showToast(`退出登录失败：${error.message}`);
   });
   else if (action === "show-article") showArticle(recordId);
+  else if (action === "create-note" || action === "edit-note") openNoteForm(recordId);
   else if (action === "create-game-project" || action === "rename-game-project") openGameProjectForm(recordId);
   else if (action === "create-article") openArticleForm("", button.dataset.category, projectId);
   else if (action === "edit-article") {
