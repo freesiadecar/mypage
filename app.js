@@ -130,7 +130,8 @@ function normalizeWorkspace(value) {
   for (const note of Array.isArray(value.notes) ? value.notes : []) {
     if (typeof note?.content !== "string" || !note.content.trim()) continue;
     const key = typeof note.id === "string" && note.id && !notes.has(note.id) ? note.id : id();
-    notes.set(key, { id: key, title: String(note.title ?? ""), content: note.content, date: String(note.date ?? "") });
+    notes.set(key, { id: key, title: String(note.title ?? ""), content: note.content, date: String(note.date ?? ""),
+      ...(note.trashed === true ? { trashed: true } : {}) });
   }
   return {
     projects, tasks, games, notes: [...notes.values()],
@@ -182,7 +183,7 @@ function setSaveStatus(label, state = "") {
   document.querySelector(".save-indicator").classList.toggle("saving", state === "saving");
 }
 
-function saveData(message = "已同步到云端") {
+function saveData(message = "已同步到云端", verifyNotes = false) {
   if (!cloudReady || !currentUser) {
     showToast("请先登录，才能保存到云端。");
     return Promise.resolve(false);
@@ -199,13 +200,20 @@ function saveData(message = "已同步到云端") {
     const write = workspaceVersion === null
       ? table.insert({ user_id: userId, data: snapshot, updated_at })
       : table.update({ data: snapshot, updated_at }).eq("user_id", userId).eq("updated_at", workspaceVersion);
-    const { data: row, error } = await write.select("updated_at").maybeSingle();
+    const { data: row, error } = await write.select(verifyNotes ? "updated_at,data" : "updated_at").maybeSingle();
     if (run !== authRun) return false;
     if (error) throw error;
     if (!row) {
       setSaveStatus("版本冲突，未保存", "failed");
       showToast("其他页面已更新工作台。请先复制未保存的内容，再刷新页面。");
       return false;
+    }
+    if (verifyNotes) {
+      const notes = row.data?.notes;
+      if (!Array.isArray(notes) || notes.length !== snapshot.notes.length ||
+          snapshot.notes.some((note, i) => Object.keys(note).some((key) => note[key] !== notes[i]?.[key]))) {
+        throw new Error("云端返回的笔记与提交内容不一致，请保留草稿并刷新核对。");
+      }
     }
     workspaceVersion = row.updated_at;
     setSaveStatus("云端已同步");
@@ -767,21 +775,56 @@ function renderArticleTrash() {
   return heading("界书", "资料回收站", "已删除的资料可以恢复到资料站。") + articleNavigation("trash") + renderArticleTrashList();
 }
 
-function renderNotes() {
-  const header = heading("WORKSPACE", "记事本", `${data.notes.length} 篇笔记，最近编辑的排在前面。`,
-    '<button class="button primary" type="button" data-action="create-note">＋ 新建笔记</button>');
-  if (!data.notes.length) return header + emptyState("还没有笔记", "点击「新建笔记」，写下第一个想法。");
-  return header + `<ul class="note-list">${data.notes.map((note) => {
+function noteDrafts() {
+  const drafts = [];
+  if (!currentUser) return drafts;
+  const prefix = `mypage.note-draft.${currentUser.id}.`;
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(prefix)) continue;
+      const raw = localStorage.getItem(key);
+      let draft;
+      try { draft = JSON.parse(raw); } catch { continue; }
+      if (typeof draft?.title === "string" && typeof draft.content === "string") drafts.push({ ...draft, key, raw });
+    }
+  } catch {
+    return null;
+  }
+  return drafts;
+}
+
+function renderNotes(trash = false) {
+  const removed = data.notes.filter((note) => note.trashed).length;
+  const header = heading("WORKSPACE", trash ? "笔记回收站" : "记事本",
+    trash ? `${removed} 篇笔记，可恢复到记事本。` : `${data.notes.length - removed} 篇笔记，最近编辑的排在前面。`,
+    trash ? '<a class="button" href="#/notes">返回记事本</a>' :
+      `<a class="button" href="#/notes/trash">回收站（${removed}）</a><button class="button primary" type="button" data-action="create-note">＋ 新建笔记</button>`);
+  const drafts = trash ? [] : noteDrafts();
+  let body = header;
+  if (!drafts) body += '<p role="alert">浏览器存储不可用，无法读取或暂存本机草稿。</p>';
+  else if (drafts.length) body += `<section class="note-drafts"><h2>本机草稿（${drafts.length}）</h2>
+    <ul class="note-list">${drafts.map((draft) => `<li>
+      <button class="note-open" type="button" data-action="resume-note" data-id="${escapeHtml(draft.key)}">
+        <strong class="note-title">${escapeHtml(draft.title || draft.content.trim().slice(0, 50) || "未命名草稿")}</strong>
+        <span class="note-preview">未同步 · 继续编辑并另存为新笔记</span>
+      </button>
+      <button class="button small danger" type="button" data-action="discard-note" data-id="${escapeHtml(draft.key)}">丢弃</button>
+    </li>`).join("")}</ul></section>`;
+  const notes = data.notes.filter((note) => Boolean(note.trashed) === trash);
+  if (!notes.length) {
+    return body + (trash ? emptyState("回收站为空", "删除的笔记会保存在这里。") : emptyState("还没有云端笔记", "点击「新建笔记」，写下第一个想法。"));
+  }
+  return body + `<ul class="note-list">${notes.map((note) => {
     const text = note.content.trim();
     const title = note.title || [...text.slice(0, 64).split("\n")[0]].slice(0, 32).join("");
     const preview = note.title ? text : text.slice(title.length).trimStart();
     return `<li>
-      <button class="note-open" type="button" data-action="edit-note" data-id="${escapeHtml(note.id)}">
+      <button class="note-open" type="button" data-action="edit-note" data-id="${escapeHtml(note.id)}" ${trash ? "disabled" : ""}>
         <strong class="note-title">${escapeHtml(title)}</strong>
         ${preview ? `<span class="note-preview">${escapeHtml(preview.slice(0, 500))}</span>` : ""}
         ${note.date ? `<span class="note-date">${escapeHtml(formatDate(note.date))}</span>` : ""}
       </button>
-      <button class="button small danger" type="button" data-action="delete-note" data-id="${escapeHtml(note.id)}" aria-label="删除笔记 ${escapeHtml(title)}">删除</button>
+      <button class="button small ${trash ? "" : "danger"}" type="button" data-action="${trash ? "restore-note" : "delete-note"}" data-id="${escapeHtml(note.id)}" aria-label="${trash ? "恢复" : "删除"}笔记 ${escapeHtml(title)}">${trash ? "恢复" : "删除"}</button>
     </li>`;
   }).join("")}</ul>`;
 }
@@ -794,7 +837,7 @@ function render() {
   if (page === "home") app.innerHTML = renderHome();
   else if (page === "overview") app.innerHTML = renderOverview();
   else if (page === "tasks") app.innerHTML = renderTasks();
-  else if (page === "notes") app.innerHTML = renderNotes();
+  else if (page === "notes") app.innerHTML = renderNotes(parts[1] === "trash");
   else if (page === "games") {
     if (articleRoute !== location.hash) {
       articleRoute = location.hash;
@@ -983,6 +1026,7 @@ function openRecordEditor(formId, title, propertiesTitle, content, properties, s
 }
 
 async function saveRecordEditor(editor, collection, updated, message) {
+  if (editor.dataset.saving === "true") return;
   const previous = data[collection];
   data[collection] = updated;
   const submit = editor.querySelector('[type="submit"]');
@@ -992,7 +1036,7 @@ async function saveRecordEditor(editor, collection, updated, message) {
   submit.disabled = true;
   fields.inert = true;
   status.textContent = "正在保存…";
-  const saved = await saveData(message);
+  const saved = await saveData(message, collection === "notes");
   if (!saved && data[collection] === updated) data[collection] = previous;
   if (!dialog.open || !dialog.contains(editor)) return;
   if (!saved) {
@@ -1002,16 +1046,60 @@ async function saveRecordEditor(editor, collection, updated, message) {
     status.textContent = "云端保存失败，当前修改已保留。请重试。";
     return;
   }
+  if (collection === "notes") clearNoteDraft(editor.noteDraft);
   dialog.close();
   render();
 }
 
-function openNoteForm(recordId) {
-  const existing = data.notes.find((note) => note.id === recordId);
-  const editor = openRecordEditor("note-editor", existing ? "编辑笔记" : "新建笔记", "",
-    field("标题", "title", existing?.title, { placeholder: "选填，留空使用正文首行" }) +
-    field("正文", "content", "\n" + (existing?.content ?? ""), { type: "textarea", required: true, placeholder: "写点什么…" }));
+async function moveNote(recordId, trashed) {
+  const note = data.notes.find((item) => item.id === recordId);
+  if (!note || Boolean(note.trashed) === trashed) return;
+  if (trashed && !confirm(`将笔记「${note.title || note.content.trim().slice(0, 32)}」移入回收站？`)) return;
+  const previous = data.notes;
+  const updated = previous.map((item) => item === note ? { ...note, trashed } : item);
+  data.notes = updated;
+  workspaceShell.inert = true;
+  try {
+    const saved = await saveData(trashed ? "笔记已移入回收站" : "笔记已恢复", true);
+    if (data.notes !== updated) return;
+    if (!saved) data.notes = previous;
+    render();
+  } finally {
+    workspaceShell.inert = false;
+  }
+}
+
+function clearNoteDraft(draft) {
+  if (!draft?.raw) return;
+  try {
+    if (localStorage.getItem(draft.key) === draft.raw) localStorage.removeItem(draft.key);
+  } catch {
+    showToast("浏览器无法清除本页草稿。");
+  }
+}
+
+function openNoteForm(recordId, draft) {
+  const existing = data.notes.find((note) => note.id === recordId && !note.trashed);
+  const source = draft || existing;
+  const editor = openRecordEditor("note-editor", draft ? "恢复草稿为新笔记" : existing ? "编辑笔记" : "新建笔记", "",
+    field("标题", "title", source?.title, { placeholder: "选填，留空使用正文首行" }) +
+    field("正文", "content", "\n" + (source?.content ?? ""), { type: "textarea", required: true, placeholder: "写点什么…" }));
   editor.elements.content.focus();
+  const newKey = () => `mypage.note-draft.${currentUser.id}.${id()}`;
+  editor.noteDraft = draft || { key: newKey(), raw: null };
+  editor.addEventListener("input", () => {
+    const status = editor.querySelector(".record-editor-status");
+    try {
+      const previous = editor.noteDraft;
+      const key = localStorage.getItem(previous.key) === previous.raw ? previous.key : newKey();
+      const raw = JSON.stringify(Object.fromEntries(new FormData(editor)));
+      localStorage.setItem(key, raw);
+      editor.noteDraft = { key, raw };
+      status.textContent = "草稿已保存到本机，尚未同步。";
+    } catch {
+      status.textContent = "无法暂存草稿，请在关闭前保存。";
+    }
+  });
   editor.addEventListener("submit", (event) => {
     event.preventDefault();
     const content = editor.elements.content.value;
@@ -1114,6 +1202,7 @@ function closeEntryDialog() {
   if (editor?.dataset.saving === "true") return;
   if (editor && JSON.stringify([...new FormData(editor)]) !== editor.dataset.initial && !confirm("还有未保存的修改，确定关闭？")) return;
   dialog.close();
+  if (editor?.id === "note-editor") render();
 }
 
 function restoreArticle(recordId) {
@@ -1134,10 +1223,6 @@ function removeRecord(action, recordId, parentId = "") {
     if (!project || !confirm(`删除“${project.name}”及其任务和会议记录？`)) return;
     data.projects = data.projects.filter((item) => item.id !== recordId);
     data.tasks = data.tasks.filter((item) => item.projectId !== recordId);
-  } else if (action === "delete-note") {
-    const note = data.notes.find((item) => item.id === recordId);
-    if (!note || !confirm(`删除笔记「${note.title || note.content.trim().slice(0, 32)}」？删除后无法恢复。`)) return;
-    data.notes = data.notes.filter((item) => item !== note);
   } else if (action === "delete-task") {
     data.tasks = data.tasks.filter((item) => item.id !== recordId);
   } else if (action === "delete-game") {
@@ -1179,6 +1264,16 @@ document.addEventListener("click", (event) => {
   });
   else if (action === "show-article") showArticle(recordId);
   else if (action === "create-note" || action === "edit-note") openNoteForm(recordId);
+  else if (action === "resume-note" || action === "discard-note") {
+    const draft = noteDrafts()?.find((item) => item.key === recordId);
+    if (!draft) return render();
+    if (action === "resume-note") openNoteForm("", draft);
+    else if (confirm("确定丢弃这份本机草稿？此操作无法撤销。")) {
+      clearNoteDraft(draft);
+      render();
+    }
+  }
+  else if (action === "delete-note" || action === "restore-note") void moveNote(recordId, action === "delete-note");
   else if (action === "create-game-project" || action === "rename-game-project") openGameProjectForm(recordId);
   else if (action === "create-article") openArticleForm("", button.dataset.category, projectId);
   else if (action === "edit-article") {

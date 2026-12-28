@@ -153,7 +153,10 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
 .note-list li { display: flex; align-items: center; padding-right: 16px; }
 .note-list li + li { border-top: 1px solid #eceef3; }
 .note-open { display: grid; flex: 1; min-width: 0; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 16px; padding: 16px; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
-.note-open:hover { color: #565ecb; }
+.note-open:enabled:hover { color: #565ecb; }
+.note-open:disabled { cursor: default; }
+.note-drafts { margin-bottom: 20px; }
+.note-drafts h2 { font-size: 15px; }
 .note-title, .note-preview { grid-column: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .note-title { font-size: 15px; }
 .note-preview, .note-date { color: var(--muted); font-size: 12px; }

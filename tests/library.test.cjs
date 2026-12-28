@@ -64,7 +64,7 @@ test("旧标签页保存任务不会覆盖另一页的笔记，连续保存使�
   const first = await openTab();
   const stale = await openTab();
   vm.runInContext('data.notes.push({ id: "n", content: "内容" })', first);
-  assert.equal(await first.saveData(), true);
+  assert.equal(await first.saveData("保存笔记", true), true);
   assert.equal(await first.saveData(), true);
   vm.runInContext('data.tasks.push({ id: "t" })', stale);
   assert.equal(await stale.saveData(), false);
@@ -75,7 +75,7 @@ test("旧标签页保存任务不会覆盖另一页的笔记，连续保存使�
 test("旧工作台默认没有笔记，笔记重新加载后保留换行并安全显示", () => {
   const { context, elements } = loadLibrary("#/notes");
   context.render();
-  assert.match(elements.get("#app").innerHTML, /还没有笔记/);
+  assert.match(elements.get("#app").innerHTML, /还没有云端笔记/);
   const note = { id: "n1", title: "", content: "<标题>\n正文 & 内容", date: "2026-12-28" };
   context.fixture = { projects: [], tasks: [], notes: [note] };
   vm.runInContext("data = normalizeWorkspace(fixture)", context);
@@ -83,6 +83,26 @@ test("旧工作台默认没有笔记，笔记重新加载后保留换行并安�
   assert.equal(vm.runInContext("data.notes[0].content", context), note.content);
   context.render();
   assert.match(elements.get("#app").innerHTML, /<ul class="note-list"><li>[\s\S]*&lt;标题&gt;[\s\S]*正文 &amp; 内容/);
+  note.trashed = true;
+  vm.runInContext("data = normalizeWorkspace(fixture)", context);
+  assert.doesNotMatch(context.renderNotes(), /&lt;标题&gt;/);
+  assert.match(context.renderNotes(true), /&lt;标题&gt;[\s\S]*restore-note/);
+});
+
+test("本机草稿按账号隔离，清理时保留另一页的修改", () => {
+  const { context } = loadLibrary("#/notes");
+  const key = "mypage.note-draft.u.1";
+  const raw = JSON.stringify({ title: "草稿", content: "第一版" });
+  context.localStorage = { [key]: raw, "mypage.note-draft.v.1": raw,
+    getItem(k) { return this[k]; }, removeItem(k) { delete this[k]; } };
+  vm.runInContext('currentUser = {id:"u"}', context);
+  const drafts = context.noteDrafts();
+  assert.equal(drafts.length, 1);
+  context.localStorage[key] = JSON.stringify({ title: "草稿", content: "第二版" });
+  context.clearNoteDraft(drafts[0]);
+  assert.equal(context.noteDrafts()[0].content, "第二版");
+  context.clearNoteDraft(context.noteDrafts()[0]);
+  assert.equal(context.noteDrafts().length, 0);
 });
 
 test("界书数据按分类组织，便笺、模板与回收站状态保留", () => {
