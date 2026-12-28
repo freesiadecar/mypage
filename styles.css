@@ -256,6 +256,7 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
 .detail-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(250px, .8fr); gap: 15px; }
 .detail-panel { padding: 20px; border: 1px solid #eceef3; border-radius: 15px; background: #fff; }
 .detail-panel h2 { margin: 0 0 15px; font-size: 16px; }
+.detail-scroll { height: min(420px, 55vh); overflow-y: auto; overflow-wrap: anywhere; }
 .meeting-card { padding: 14px 0; border-top: 1px solid #f0f1f4; }
 .meeting-card:first-of-type { padding-top: 0; border-top: 0; }
 .meeting-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; font-weight: 700; }
