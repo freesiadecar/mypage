@@ -49,7 +49,7 @@ test("旧工作台默认没有笔记，笔记重新加载后保留换行并安�
   assert.equal(vm.runInContext("hasRecords(data)", context), true);
   assert.equal(vm.runInContext("data.notes[0].content", context), note.content);
   context.render();
-  assert.match(elements.get("#app").innerHTML, /&lt;标题&gt;[\s\S]*正文 &amp; 内容/);
+  assert.match(elements.get("#app").innerHTML, /<ul class="note-list"><li>[\s\S]*&lt;标题&gt;[\s\S]*正文 &amp; 内容/);
 });
 
 test("界书数据按分类组织，便笺、模板与回收站状态保留", () => {

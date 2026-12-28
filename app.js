@@ -758,18 +758,19 @@ function renderNotes() {
   const header = heading("WORKSPACE", "记事本", `${data.notes.length} 篇笔记，最近编辑的排在前面。`,
     '<button class="button primary" type="button" data-action="create-note">＋ 新建笔记</button>');
   if (!data.notes.length) return header + emptyState("还没有笔记", "点击「新建笔记」，写下第一个想法。");
-  return header + `<div class="project-grid">${data.notes.map((note) => {
+  return header + `<ul class="note-list">${data.notes.map((note) => {
     const text = note.content.trim();
     const title = note.title || [...text.slice(0, 64).split("\n")[0]].slice(0, 32).join("");
     const preview = note.title ? text : text.slice(title.length).trimStart();
-    return `<article class="project-card">
-      <div class="project-card-top"><span class="meeting-date">${note.date ? escapeHtml(formatDate(note.date)) : ""}</span>
-        <div class="card-actions"><button class="button small danger" type="button" data-action="delete-note" data-id="${escapeHtml(note.id)}" aria-label="删除笔记 ${escapeHtml(title)}">删除</button></div>
-      </div>
-      <button class="project-title note-title" type="button" data-action="edit-note" data-id="${escapeHtml(note.id)}">${escapeHtml(title)}</button>
-      <p class="project-description note-preview">${escapeHtml(preview.slice(0, 500))}</p>
-    </article>`;
-  }).join("")}</div>`;
+    return `<li>
+      <button class="note-open" type="button" data-action="edit-note" data-id="${escapeHtml(note.id)}">
+        <strong class="note-title">${escapeHtml(title)}</strong>
+        ${preview ? `<span class="note-preview">${escapeHtml(preview.slice(0, 500))}</span>` : ""}
+        ${note.date ? `<span class="note-date">${escapeHtml(formatDate(note.date))}</span>` : ""}
+      </button>
+      <button class="button small danger" type="button" data-action="delete-note" data-id="${escapeHtml(note.id)}" aria-label="删除笔记 ${escapeHtml(title)}">删除</button>
+    </li>`;
+  }).join("")}</ul>`;
 }
 
 function render() {
