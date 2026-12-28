@@ -110,7 +110,8 @@ test("工作项目概览同页展示全部项目，侧栏只显示当前工具�
   context.location.hash = "#/project/work-4";
   context.render();
   const detail = elements.get("#app").innerHTML;
-  assert.match(detail, /项目任务[\s\S]*未完成（1）[\s\S]*项目四的任务[\s\S]*已完成（1）[\s\S]*已验收/);
+  assert.match(detail, /aria-selected="true"[^>]*>未完成（1）[\s\S]*aria-selected="false"[^>]*>已完成（1）/);
+  assert.match(detail, /id="tasks-pending"[^>]*>[\s\S]*项目四的任务[\s\S]*id="tasks-done"[^>]*hidden>[\s\S]*已验收/);
   assert.doesNotMatch(detail, /别的项目任务/);
 
   context.location.hash = "#/games";

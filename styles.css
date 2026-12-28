@@ -261,8 +261,10 @@ h1 { margin: 0; color: #222838; font-size: clamp(27px, 3vw, 34px); font-weight: 
 .detail-panel { padding: 20px; border: 1px solid #eceef3; border-radius: 15px; background: #fff; }
 .detail-panel h2 { margin: 0 0 15px; font-size: 16px; }
 .detail-scroll { height: min(680px, 76vh); overflow-y: auto; overflow-wrap: anywhere; }
-.task-group + .task-group { margin-top: 20px; }
-.task-group h3 { margin: 0 0 10px; color: #50586a; font-size: 13px; }
+.detail-panel .section-heading { flex-wrap: wrap; }
+.task-tabs { display: flex; padding: 3px; border-radius: 10px; background: #f1f3fa; }
+.task-tabs button { padding: 7px 10px; border: 0; border-radius: 8px; background: transparent; color: #58627b; font-size: 12px; cursor: pointer; }
+.task-tabs [aria-selected="true"] { background: #fff; color: #5158c8; font-weight: 700; box-shadow: 0 1px 4px #2025361a; }
 .meeting-card { padding: 14px 0; border-top: 1px solid #f0f1f4; }
 .meeting-card:first-of-type { padding-top: 0; border-top: 0; }
 .meeting-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 12px; font-weight: 700; }

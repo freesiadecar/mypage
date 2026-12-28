@@ -6,6 +6,7 @@ const supabaseClient = window.supabase?.createClient && SUPABASE_CONFIG.url && S
   : null;
 let toastTimer;
 let gameQuery = "";
+let taskTab = "pending";
 let gameStatusFilter = "all";
 let articleQuery = "";
 let articleCategory = "all";
@@ -513,16 +514,20 @@ function renderProjectDetail(projectId) {
   const meetings = Array.isArray(project.meetings) ? project.meetings : [];
   const progress = percent(project);
   const actions = `<button class="button" type="button" data-action="edit-project" data-id="${escapeHtml(project.id)}">编辑项目</button><button class="button primary" type="button" data-action="create-task" data-project-id="${escapeHtml(project.id)}"><span class="icon-plus" aria-hidden="true">＋</span>添加任务</button>`;
-  const taskContent = tasks.length ? [false, true].map((done) => {
-    const group = tasks.filter((task) => Boolean(task.done) === done);
-    return `<section class="task-group">
-      <h3>${done ? "已完成" : "未完成"}（${group.length}）</h3>
-      <div class="task-list">${group.map(taskRow).join("")}</div>
-    </section>`;
-  }).join("") : emptyState("还没有任务", "为这个项目添加第一项任务。", "create-task", "添加任务");
+  const groups = [
+    { key: "pending", label: "未完成", items: tasks.filter((task) => !task.done) },
+    { key: "done", label: "已完成", items: tasks.filter((task) => task.done) }
+  ];
+  const tabs = groups.map(({ key, label, items }) => `<button type="button" role="tab" id="tab-${key}" aria-controls="tasks-${key}" aria-selected="${taskTab === key}" tabindex="${taskTab === key ? 0 : -1}" data-action="task-tab" data-id="${key}">${label}（${items.length}）</button>`).join("");
+  const taskContent = groups.map(({ key, label, items }) => {
+    const empty = tasks.length ? `<p class="task-description">暂无${label}的任务。</p>` : emptyState("还没有任务", "为这个项目添加第一项任务。", "create-task", "添加任务");
+    return `<div class="detail-scroll" role="tabpanel" id="tasks-${key}" aria-labelledby="tab-${key}" tabindex="0" ${taskTab === key ? "" : "hidden"}>
+      ${items.length ? `<div class="task-list">${items.map(taskRow).join("")}</div>` : empty}
+    </div>`;
+  }).join("");
   const meetingContent = meetings.length ? meetings.map((meeting) => `<article class="meeting-card"><div class="meeting-title"><span>${escapeHtml(meeting.title)}</span><span class="meeting-date">${escapeHtml(formatDate(meeting.date))}</span></div>${meeting.notes ? `<p class="meeting-notes">${escapeHtml(meeting.notes)}</p>` : ""}${meeting.nextSteps ? `<p class="meeting-next"><strong>下一步：</strong>${escapeHtml(meeting.nextSteps)}</p>` : ""}<div class="card-actions"><button class="button small" type="button" data-action="edit-meeting" data-project-id="${escapeHtml(project.id)}" data-id="${escapeHtml(meeting.id)}">编辑</button><button class="button small danger" type="button" data-action="delete-meeting" data-project-id="${escapeHtml(project.id)}" data-id="${escapeHtml(meeting.id)}">删除</button></div></article>`).join("") : `<p class="task-description">还没有会议记录。</p>`;
   return `${heading("PROJECT", project.name, project.description || "暂无项目说明。", actions)}
-    <div class="detail-grid"><section class="detail-panel"><div class="section-heading"><div><h2>项目任务</h2><p>${escapeHtml(projectProgressText(project))}</p></div></div><div class="detail-scroll" tabindex="0" role="region" aria-label="项目任务">${taskContent}</div></section>
+    <div class="detail-grid"><section class="detail-panel"><div class="section-heading"><div><h2>项目任务</h2><p>${escapeHtml(projectProgressText(project))}</p></div><div class="task-tabs" role="tablist" aria-label="任务状态">${tabs}</div></div>${taskContent}</section>
     <section class="detail-panel"><div class="section-heading"><div><h2>会议记录</h2><p>整理讨论内容和后续行动。</p></div><button class="button small" type="button" data-action="create-meeting" data-project-id="${escapeHtml(project.id)}">新增记录</button></div><div class="detail-scroll" tabindex="0" role="region" aria-label="会议记录">${meetingContent}</div><div class="progress-row"><span>项目进度</span><strong>${progress}%</strong></div><div class="progress-track"><div class="progress-fill" style="width:${progress}%;background:${escapeColor(project.color)}"></div></div></section></div>`;
 }
 
@@ -1144,6 +1149,14 @@ document.addEventListener("click", (event) => {
   if (!button) return;
   const { action, id: recordId = "", projectId = "" } = button.dataset;
   if (action === "auth-switch") renderAuth(button.dataset.mode);
+  else if (action === "task-tab") {
+    taskTab = recordId;
+    for (const tab of button.parentElement.children) {
+      tab.setAttribute("aria-selected", String(tab === button));
+      tab.tabIndex = tab === button ? 0 : -1;
+      document.getElementById(tab.getAttribute("aria-controls")).hidden = tab !== button;
+    }
+  }
   else if (action === "toggle-workspace-theme") toggleWorkspaceTheme(button);
   else if (action === "import-data") document.querySelector("#data-import-file").click();
   else if (action === "export-data") exportWorkspace();
@@ -1220,8 +1233,19 @@ document.addEventListener("input", (event) => {
   }
 });
 
-window.addEventListener("hashchange", render);
+window.addEventListener("hashchange", () => {
+  taskTab = "pending";
+  render();
+});
 window.addEventListener("keydown", (event) => {
+  if (event.target.matches?.('[data-action="task-tab"]') && ["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) {
+    event.preventDefault();
+    const list = event.target.parentElement;
+    const next = event.key === "Home" ? list.firstElementChild : event.key === "End" ? list.lastElementChild
+      : list.querySelector('[aria-selected="false"]');
+    next.focus();
+    next.click();
+  }
   if (event.key === "Escape" && dialog.open) {
     event.preventDefault();
     closeEntryDialog();
