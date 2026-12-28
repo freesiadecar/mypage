@@ -513,7 +513,13 @@ function renderProjectDetail(projectId) {
   const meetings = Array.isArray(project.meetings) ? project.meetings : [];
   const progress = percent(project);
   const actions = `<button class="button" type="button" data-action="edit-project" data-id="${escapeHtml(project.id)}">编辑项目</button><button class="button primary" type="button" data-action="create-task" data-project-id="${escapeHtml(project.id)}"><span class="icon-plus" aria-hidden="true">＋</span>添加任务</button>`;
-  const taskContent = tasks.length ? `<div class="task-list">${tasks.map(taskRow).join("")}</div>` : emptyState("还没有任务", "为这个项目添加第一项任务。", "create-task", "添加任务");
+  const taskContent = tasks.length ? [false, true].map((done) => {
+    const group = tasks.filter((task) => Boolean(task.done) === done);
+    return `<section class="task-group">
+      <h3>${done ? "已完成" : "未完成"}（${group.length}）</h3>
+      <div class="task-list">${group.map(taskRow).join("")}</div>
+    </section>`;
+  }).join("") : emptyState("还没有任务", "为这个项目添加第一项任务。", "create-task", "添加任务");
   const meetingContent = meetings.length ? meetings.map((meeting) => `<article class="meeting-card"><div class="meeting-title"><span>${escapeHtml(meeting.title)}</span><span class="meeting-date">${escapeHtml(formatDate(meeting.date))}</span></div>${meeting.notes ? `<p class="meeting-notes">${escapeHtml(meeting.notes)}</p>` : ""}${meeting.nextSteps ? `<p class="meeting-next"><strong>下一步：</strong>${escapeHtml(meeting.nextSteps)}</p>` : ""}<div class="card-actions"><button class="button small" type="button" data-action="edit-meeting" data-project-id="${escapeHtml(project.id)}" data-id="${escapeHtml(meeting.id)}">编辑</button><button class="button small danger" type="button" data-action="delete-meeting" data-project-id="${escapeHtml(project.id)}" data-id="${escapeHtml(meeting.id)}">删除</button></div></article>`).join("") : `<p class="task-description">还没有会议记录。</p>`;
   return `${heading("PROJECT", project.name, project.description || "暂无项目说明。", actions)}
     <div class="detail-grid"><section class="detail-panel"><div class="section-heading"><div><h2>项目任务</h2><p>${escapeHtml(projectProgressText(project))}</p></div></div><div class="detail-scroll" tabindex="0" role="region" aria-label="项目任务">${taskContent}</div></section>

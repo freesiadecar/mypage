@@ -103,13 +103,14 @@ test("工作项目概览同页展示全部项目，侧栏只显示当前工具�
   assert.equal(elements.get("#app").innerHTML, overview);
 
   vm.runInContext(`data.tasks = [
+    { id: "finished", projectId: "work-4", title: "已验收", done: true },
     { id: "task-for-four", projectId: "work-4", title: "项目四的任务" },
     { id: "task-for-zero", projectId: "work-0", title: "别的项目任务" }
   ]`, context);
   context.location.hash = "#/project/work-4";
   context.render();
   const detail = elements.get("#app").innerHTML;
-  assert.match(detail, /项目任务[\s\S]*项目四的任务/);
+  assert.match(detail, /项目任务[\s\S]*未完成（1）[\s\S]*项目四的任务[\s\S]*已完成（1）[\s\S]*已验收/);
   assert.doesNotMatch(detail, /别的项目任务/);
 
   context.location.hash = "#/games";
